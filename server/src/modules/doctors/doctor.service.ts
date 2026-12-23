@@ -74,10 +74,15 @@ export async function createDoctorProfile(
   userId: string,
   input: CreateDoctorProfileInput,
 ): Promise<DoctorProfileDto> {
-  const department = await DepartmentModel.findById(input.departmentId).lean();
+  // departmentId is optional - if provided, validate it exists; if not, allow creation
+  let departmentId = input.departmentId;
 
-  if (!department) {
-    throw new AppError("Department not found", 404);
+  if (departmentId) {
+    const department = await DepartmentModel.findById(departmentId).lean();
+
+    if (!department) {
+      throw new AppError("Department not found", 404);
+    }
   }
 
   const existing = await DoctorProfileModel.exists({ userId });

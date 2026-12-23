@@ -22,7 +22,7 @@ import { GoogleSignInButton } from "@/components/auth/google-signin-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { authClient } from "@/lib/auth-client";
+import { authClient, signUp } from "@/lib/auth-client";
 import { registerSchema, type RegisterInput } from "@/lib/validations";
 
 const ROLE_OPTIONS: {
@@ -63,6 +63,73 @@ const REGISTER_BULLETS = [
   },
 ];
 
+const DOCTOR_FIELDS: {
+  name: string;
+  label: string;
+  placeholder: string;
+  type?: string;
+}[] = [
+  {
+    name: "department",
+    label: "Department",
+    placeholder: "e.g. Cardiology",
+    type: "text",
+  },
+  {
+    name: "specialty",
+    label: "Specialty",
+    placeholder: "e.g. Cardiology",
+    type: "text",
+  },
+  {
+    name: "clinic",
+    label: "Clinic Name",
+    placeholder: "e.g. Downtown Medical Center",
+    type: "text",
+  },
+  {
+    name: "location",
+    label: "Location",
+    placeholder: "e.g. Dhanmondi, Dhaka",
+    type: "text",
+  },
+  {
+    name: "fee",
+    label: "Consultation Fee (BDT)",
+    placeholder: "e.g. 500",
+    type: "number",
+  },
+  {
+    name: "registrationNumber",
+    label: "Registration Number",
+    placeholder: "e.g. MD12345",
+    type: "text",
+  },
+  {
+    name: "licenseDocument",
+    label: "License Document URL",
+    placeholder: "e.g. https://example.com/license.jpg",
+    type: "url",
+  },
+  {
+    name: "experience",
+    label: "Years of Experience",
+    placeholder: "e.g. 5",
+    type: "number",
+  },
+];
+
+type DoctorProfileInput = {
+  department?: string;
+  specialty?: string;
+  clinic?: string;
+  location?: string;
+  fee?: string | number;
+  registrationNumber?: string;
+  licenseDocument?: string;
+  experience?: string | number;
+};
+
 export default function RegisterPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
@@ -98,16 +165,52 @@ export default function RegisterPage() {
         callbackURL: "/",
       } as unknown as Parameters<typeof authClient.signUp.email>[0];
 
-      const result = await authClient.signUp.email(signUpOptions);
+      const result = await signUp.email(signUpOptions);
 
       if (result.error) {
+        console.error("Signup error:", JSON.stringify(result.error));
         toast.error(
-          result.error.message || "Registration failed. Please try again.",
+          result.error.message ||
+            `Registration failed (${result.error.status} ${result.error.statusText})`,
         );
         return;
       }
 
       toast.success("Account created successfully! You are now signed in.");
+
+      // If user registered as operator (doctor/clinic), create doctor profile
+      if (values.role === "operator") {
+        try {
+          const doctorValues = values as RegisterInput & DoctorProfileInput;
+          const apiUrl =
+            process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+          await fetch(`${apiUrl}/api/doctors/me`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              department: doctorValues.department || "",
+              specialty: doctorValues.specialty || "",
+              clinic: doctorValues.clinic || "",
+              location: doctorValues.location || "",
+              fee: doctorValues.fee || 0,
+              registrationNumber: doctorValues.registrationNumber || "",
+              licenseDocument: doctorValues.licenseDocument || "",
+              experience: doctorValues.experience || 0,
+            }),
+          });
+          toast.info(
+            "Doctor profile created. You can complete it in your dashboard.",
+          );
+        } catch (error) {
+          console.error("Failed to create doctor profile:", error);
+          toast.warning(
+            "Account created, but doctor profile could not be initialized. Complete it in your dashboard.",
+          );
+        }
+      }
+
       router.push("/");
       router.refresh();
     } catch {
@@ -296,6 +399,37 @@ export default function RegisterPage() {
         </p>
 
         <div className="space-y-1.5">
+          {selectedRole === "operator" &&
+            DOCTOR_FIELDS.map((field) => {
+              const fieldError = (
+                form.formState.errors as Record<
+                  string,
+                  { message?: string } | undefined
+                >
+              )[field.name];
+
+              return (
+                <div key={field.name} className="space-y-1.5">
+                  <Label htmlFor={`register-${field.name}`}>
+                    {field.label}
+                  </Label>
+                  <Input
+                    id={`register-${field.name}`}
+                    type={field.type || "text"}
+                    placeholder={field.placeholder}
+                    className="h-11 rounded-xl"
+                    {...form.register(field.name as never)}
+                    aria-invalid={!!fieldError}
+                  />
+                  {fieldError?.message && (
+                    <p className="text-xs font-medium text-red-600">
+                      {fieldError.message}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+
           <Label htmlFor="register-image">
             Profile image URL{" "}
             <span className="font-normal text-slate-400">(optional)</span>

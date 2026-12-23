@@ -2,7 +2,7 @@ import { z } from "zod";
 import { objectIdSchema, optionalQueryNumber, queryInteger } from "../../utils/validation.js";
 
 const doctorProfileFields = {
-  departmentId: objectIdSchema,
+  departmentId: objectIdSchema.optional(),
   specialty: z.string().trim().min(2).max(100),
   clinic: z.string().trim().min(2).max(150),
   location: z.string().trim().min(2).max(150),

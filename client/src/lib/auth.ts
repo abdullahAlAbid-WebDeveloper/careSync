@@ -3,7 +3,6 @@ import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt } from "better-auth/plugins";
 import { nextCookies } from "better-auth/next-js";
-import clientPromise from "@/lib/mongodb";
 
 // Better Auth's generic return type varies with configuration, so the
 // lazily-initialized instance is typed as `any`. All access is via getAuth().
@@ -11,24 +10,22 @@ import clientPromise from "@/lib/mongodb";
 let authInstance: any = null;
 let authInitPromise: Promise<void> | null = null;
 
+const client = new MongoClient("mongodb://localhost:27017/database");
+const db = client.db();
+
 export async function getAuth() {
   if (authInstance) return authInstance;
   if (!authInitPromise) {
     authInitPromise = (async () => {
       authInstance = betterAuth({
-        database: mongodbAdapter(
-          await clientPromise.then((c: MongoClient) => c.db())
-        ),
+        database: mongodbAdapter(db, {
+          client,
+        }),
         baseURL: process.env.BETTER_AUTH_URL,
-        trustedOrigins: [
-          process.env.BETTER_AUTH_URL!,
-          process.env.NEXT_PUBLIC_APP_URL!,
-        ],
         emailAndPassword: {
           enabled: true,
           minPasswordLength: 6,
           autoSignIn: true,
-          requireEmailVerification: false,
         },
         socialProviders: {
           google: {

@@ -38,7 +38,8 @@ function getUserRole(user: unknown): AppRole {
   return "patient";
 }
 
-function getInitials(name: string): string {
+function getAvatarText(userName?: string): string {
+  const name = userName || (session?.user?.name ?? "User");
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "U";
 
