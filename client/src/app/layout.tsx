@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { SonnerComponent } from "@/components/ui/sonner";
 import type { PropsWithChildren } from "react";
+
+import Footer from "@/components/ui/footer";
+import { Navbar } from "@/components/ui/navbar";
+import { SonnerComponent } from "@/components/ui/sonner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,8 +18,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CareSync",
-  description: "Telehealth booking platform",
+  title: "CareSync — Find verified doctors and book care online",
+  description:
+    "CareSync is a telehealth booking platform for verified doctors, online and in-person consultations, secure payments, and digital prescriptions.",
 };
 
 export default function RootLayout({ children }: PropsWithChildren) {
@@ -25,8 +29,10 @@ export default function RootLayout({ children }: PropsWithChildren) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
-        {children}
+      <body className="flex min-h-full flex-col bg-background text-foreground">
+        <Navbar />
+        <main className="flex-1">{children}</main>
+        <Footer />
         <SonnerComponent />
       </body>
     </html>
