@@ -1,0 +1,117 @@
+import type { Request, Response } from "express";
+import { idParamSchema } from "../../utils/validation.js";
+import {
+  approveDoctorApplication,
+  changeUserRole,
+  getApplicationDocuments,
+  listApplications,
+  reactivateUser,
+  rejectDoctorApplication,
+  suspendUser,
+} from "./admin.service.js";
+import {
+  adminDoctorIdParamSchema,
+  changeUserRoleSchema,
+  listApplicationsQuerySchema,
+  rejectApplicationSchema,
+} from "./admin.validation.js";
+
+export const getApplications = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const query = listApplicationsQuerySchema.parse(req.query);
+  const data = await listApplications(query);
+
+  res.status(200).json({
+    success: true,
+    data,
+    message: "Doctor applications retrieved",
+  });
+};
+
+export const getDocuments = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { id } = adminDoctorIdParamSchema.parse(req.params);
+  const data = await getApplicationDocuments(id);
+
+  res.status(200).json({
+    success: true,
+    data,
+    message: "Doctor application documents retrieved",
+  });
+};
+
+export const approveApplication = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { id } = adminDoctorIdParamSchema.parse(req.params);
+  const profile = await approveDoctorApplication(id);
+
+  res.status(200).json({
+    success: true,
+    data: profile,
+    message: "Doctor application approved",
+  });
+};
+
+export const rejectApplication = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { id } = adminDoctorIdParamSchema.parse(req.params);
+  const { reason } = rejectApplicationSchema.parse(req.body);
+  const profile = await rejectDoctorApplication(id, reason);
+
+  res.status(200).json({
+    success: true,
+    data: profile,
+    message: "Doctor application rejected",
+  });
+};
+
+export const updateUserRole = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { id } = idParamSchema.parse(req.params);
+  const { role } = changeUserRoleSchema.parse(req.body);
+  const user = await changeUserRole(id, role);
+
+  res.status(200).json({
+    success: true,
+    data: user,
+    message: "User role updated",
+  });
+};
+
+export const suspendUserHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { id } = idParamSchema.parse(req.params);
+  const user = await suspendUser(id);
+
+  res.status(200).json({
+    success: true,
+    data: user,
+    message: "User suspended",
+  });
+};
+
+export const reactivateUserHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { id } = idParamSchema.parse(req.params);
+  const user = await reactivateUser(id);
+
+  res.status(200).json({
+    success: true,
+    data: user,
+    message: "User reactivated",
+  });
+};
