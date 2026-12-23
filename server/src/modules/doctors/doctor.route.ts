@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../auth/auth.middleware.js";
+import { getDoctorSlotsHandler } from "../slots/slot.controller.js";
 import {
   createMyProfile,
   getDoctors,
@@ -10,6 +11,7 @@ import {
 const doctorRouter = Router();
 
 doctorRouter.get("/", getDoctors);
+doctorRouter.get("/:doctorId/slots", getDoctorSlotsHandler);
 
 doctorRouter.get(
   "/me",

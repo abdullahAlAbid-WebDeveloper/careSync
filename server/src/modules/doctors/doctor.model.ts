@@ -21,6 +21,8 @@ export interface DoctorProfileDocument {
   verificationStatus: VerificationStatus;
   rejectionReason?: string;
   rating: number;
+  slotLockUntil?: Date;
+  slotLockToken?: string;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -62,6 +64,8 @@ const doctorProfileSchema = new Schema<DoctorProfileDocument>(
     },
     rejectionReason: { type: String, trim: true, maxlength: 500 },
     rating: { type: Number, default: 0, min: 0, max: 5 },
+    slotLockUntil: { type: Date, select: false },
+    slotLockToken: { type: String, select: false },
   },
   {
     timestamps: true,

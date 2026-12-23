@@ -336,6 +336,90 @@ All routes below require `Authorization: Bearer <token>` with an active `admin` 
 - **Errors:** `400` invalid body, `401` unauthenticated/invalid token, `403` suspended account, `429` rate limit, `500` unexpected server error.
 - **Notes:** `userId` and `status` are set by the server; client-supplied values are ignored.
 
+## Slots
+
+All operator routes below require `Authorization: Bearer <token>` for an active `operator` user. Common errors include `401` unauthenticated/invalid token, `403` wrong role or suspended account, `429` rate limit, `500` unexpected server error.
+
+Slot times are stored as UTC and returned both as ISO `startAt`/`endAt` values and as `startAtDhaka`/`endAtDhaka` in `Asia/Dhaka` (UTC+06:00). Slot `doctorId`, `doctorName`, `clinic`, `fee` and `status` are derived by the server; client-supplied values are ignored.
+
+### `POST /api/slots`
+
+- **Role:** Operator
+- **Headers:** `Authorization: Bearer <token>`
+- **Request body:**
+
+```json
+{
+  "startAt": "2030-12-24T18:00:00+06:00",
+  "endAt": "2030-12-24T19:00:00+06:00",
+  "mode": "online"
+}
+```
+
+- `startAt`, `endAt`: ISO 8601 date-times with a timezone (`Z` or `±HH:MM`)
+- `mode`: `online` or `in-person`
+- **Success response (`201`):**
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "6759c2a1e4b0a12d3c4f5e67",
+    "doctorId": "6759c2a1e4b0a12d3c4f5e68",
+    "doctorName": "Dr. Ayesha Rahman",
+    "clinic": "CareSync Heart Centre",
+    "startAt": "2030-12-24T12:00:00.000Z",
+    "endAt": "2030-12-24T13:00:00.000Z",
+    "startAtDhaka": "2030-12-24 18:00 +06:00",
+    "endAtDhaka": "2030-12-24 19:00 +06:00",
+    "timezone": "Asia/Dhaka",
+    "fee": 1200,
+    "mode": "online",
+    "status": "open",
+    "holdExpiresAt": null
+  },
+  "message": "Slot created"
+}
+```
+
+- **Errors:** `400` invalid body, end time not after start time, or start time in the past, `401` unauthenticated/invalid token, `403` wrong role/suspended account or missing doctor profile, `404` doctor profile not found, `409` overlap with an existing slot for the same doctor, `429` rate limit, `503` slot calendar busy, `500` unexpected server error.
+- **Notes:** A slot overlaps when `newStart < existingEnd` and `newEnd > existingStart`. Back-to-back slots are allowed. Concurrent overlapping creations for the same doctor are serialized with a database-backed lock so only one succeeds.
+
+### `GET /api/slots/me`
+
+- **Role:** Operator
+- **Headers:** `Authorization: Bearer <token>`
+- **Request body:** None
+- **Success response (`200`):** `{ "success": true, "data": { "slots": [ { ...slot } ] }, "message": "Slots retrieved" }`
+- **Errors:** `401` unauthenticated/invalid token, `403` wrong role/suspended account, `404` doctor profile not found, `429` rate limit, `500` unexpected server error.
+- **Notes:** Returns all slots belonging to the logged-in operator, ordered by `startAt` ascending.
+
+### `PATCH /api/slots/:id`
+
+- **Role:** Operator (owner only)
+- **Headers:** `Authorization: Bearer <token>`
+- **Request body:** Any non-empty subset of `{ "startAt": string, "endAt": string, "mode": "online" | "in-person" }`
+- **Success response (`200`):** `{ "success": true, "data": { ...updated slot }, "message": "Slot updated" }`
+- **Errors:** `400` invalid id/body or invalid slot time, `401` unauthenticated/invalid token, `403` wrong role/suspended account, `404` slot not found for this operator or doctor profile not found, `409` slot is held or booked, overlap with another slot, `429` rate limit, `503` slot calendar busy, `500` unexpected server error.
+- **Notes:** Only `open` slots can be edited. Held and booked slots are rejected with `409`.
+
+### `DELETE /api/slots/:id`
+
+- **Role:** Operator (owner only)
+- **Headers:** `Authorization: Bearer <token>`
+- **Request body:** None
+- **Success response (`200`):** `{ "success": true, "data": { "id": "..." }, "message": "Slot deleted" }`
+- **Errors:** `400` invalid id, `401` unauthenticated/invalid token, `403` wrong role/suspended account, `404` slot not found for this operator or doctor profile not found, `409` slot is held or booked, `429` rate limit, `500` unexpected server error.
+- **Notes:** Only `open` slots can be deleted.
+
+### `GET /api/doctors/:doctorId/slots`
+
+- **Role:** Public
+- **Request body:** None
+- **Success response (`200`):** `{ "success": true, "data": { "slots": [ { ...slot } ] }, "message": "Doctor slots retrieved" }`
+- **Errors:** `400` invalid doctor id, `404` doctor not found or not an approved active doctor, `429` rate limit, `500` unexpected server error.
+- **Notes:** Returns only `open` future slots for an approved doctor whose user is an active operator, ordered by `startAt` ascending. Held and booked slots are excluded.
+
 ## Fallback
 
 ### Any unmatched route
