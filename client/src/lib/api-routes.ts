@@ -1,4 +1,5 @@
 export const API_ROUTES = {
+  me: "/api/me",
   patient: {
     base: "/api/patients",
     appointments: "/appointments",

@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { CalendarDays, Stethoscope } from "lucide-react";
 import { toast } from "sonner";
 
+import ProfileForm from "@/components/profile/profile-form";
 import { Button } from "@/components/ui/button";
-import { useSession } from "@/lib/auth-client";
+import {
+  apiFetch,
+  fetchMyProfile,
+  getApiErrorMessage,
+  updateMyProfile,
+  type UserProfile,
+} from "@/lib/api-client";
 import { API_ROUTES } from "@/lib/api-routes";
+import { useSession } from "@/lib/auth-client";
 
 interface Appointment {
   id: string;
@@ -37,121 +45,67 @@ interface SavedDoctor {
   rating: number;
 }
 
-interface ApiEnvelope<T> {
-  success: boolean;
-  data?: T;
-  message?: string;
-}
-
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
-).replace(/\/$/, "");
-
-async function fetchAccessToken(): Promise<string> {
-  const response = await fetch("/api/auth/token", { cache: "no-store" });
-  const body = (await response
-    .json()
-    .catch(() => null)) as { token?: string } | null;
-
-  if (!response.ok || !body?.token) {
-    throw new Error(
-      "Your session could not be verified. Please sign in again.",
-    );
-  }
-
-  return body.token;
-}
-
-async function readEnvelope<T>(
-  response: Response,
-): Promise<ApiEnvelope<T>> {
-  const body = (await response
-    .json()
-    .catch(() => null)) as Partial<ApiEnvelope<T>> | null;
-
-  if (!response.ok) {
-    return {
-      success: false,
-      message: body?.message ?? `Request failed (${response.status})`,
-    };
-  }
-
-  if (!body || typeof body.success !== "boolean") {
-    return {
-      success: false,
-      message: "Received an invalid response from the CareSync API.",
-    };
-  }
-
-  return {
-    success: body.success,
-    data: body.data,
-    message: body.message,
-  };
-}
-
 interface DashboardData {
   appointments: Appointment[];
   payments: PaymentReceipt[];
   savedDoctors: SavedDoctor[];
+  profile: UserProfile;
+}
+
+const EMPTY_PROFILE: UserProfile = {
+  name: "",
+  email: "",
+  phone: "",
+  bio: "",
+};
+
+function formatDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 async function fetchDashboardData(): Promise<DashboardData> {
-  const token = await fetchAccessToken();
-  const headers = { Authorization: `Bearer ${token}` };
-
-  const [appointmentsRes, paymentsRes, savedRes] = await Promise.all([
-    fetch(`${API_URL}${API_ROUTES.patient.base}/appointments`, { headers }),
-    fetch(`${API_URL}${API_ROUTES.patient.base}/payments`, { headers }),
-    fetch(`${API_URL}${API_ROUTES.patient.base}/saved-doctors`, { headers }),
-  ]);
-
-  const [appointmentsBody, paymentsBody, savedBody] = await Promise.all([
-    readEnvelope<{ appointments: Appointment[] }>(appointmentsRes),
-    readEnvelope<{ payments: PaymentReceipt[] }>(paymentsRes),
-    readEnvelope<{ savedDoctors: SavedDoctor[] }>(savedRes),
-  ]);
-
-  if (
-    !appointmentsBody.success ||
-    !paymentsBody.success ||
-    !savedBody.success
-  ) {
-    throw new Error(
-      appointmentsBody.message ||
-        paymentsBody.message ||
-        savedBody.message ||
-        "Failed to load dashboard data",
-    );
-  }
+  const [appointmentsData, paymentsData, savedDoctorsData, profile] =
+    await Promise.all([
+      apiFetch<{ appointments?: Appointment[] } | undefined>(
+        `${API_ROUTES.patient.base}/appointments`,
+      ),
+      apiFetch<{ payments?: PaymentReceipt[] } | undefined>(
+        `${API_ROUTES.patient.base}/payments`,
+      ),
+      apiFetch<{ savedDoctors?: SavedDoctor[] } | undefined>(
+        `${API_ROUTES.patient.base}/saved-doctors`,
+      ),
+      fetchMyProfile(),
+    ]);
 
   return {
-    appointments: appointmentsBody.data?.appointments ?? [],
-    payments: paymentsBody.data?.payments ?? [],
-    savedDoctors: savedBody.data?.savedDoctors ?? [],
+    appointments: appointmentsData?.appointments ?? [],
+    payments: paymentsData?.payments ?? [],
+    savedDoctors: savedDoctorsData?.savedDoctors ?? [],
+    profile,
   };
 }
 
-function getErrorMessage(caughtError: unknown): string {
-  if (caughtError instanceof TypeError) {
-    return "We could not reach the CareSync API. Make sure the server is running and try again.";
-  }
-  if (caughtError instanceof Error) {
-    return caughtError.message;
-  }
-  return "Failed to load dashboard data";
-}
-
 export default function PatientDashboard() {
-  const { data: session } = useSession();
+  const { data: session, refetch } = useSession();
   const user = session?.user;
 
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [payments, setPayments] = useState<PaymentReceipt[]>([]);
   const [savedDoctors, setSavedDoctors] = useState<SavedDoctor[]>([]);
+  const [profile, setProfile] = useState<UserProfile>(EMPTY_PROFILE);
+  const [savedProfile, setSavedProfile] = useState<UserProfile>(EMPTY_PROFILE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,10 +116,15 @@ export default function PatientDashboard() {
         setAppointments(data.appointments);
         setPayments(data.payments);
         setSavedDoctors(data.savedDoctors);
+        setProfile(data.profile);
+        setSavedProfile(data.profile);
       })
       .catch((caughtError: unknown) => {
         if (cancelled) return;
-        const message = getErrorMessage(caughtError);
+        const message = getApiErrorMessage(
+          caughtError,
+          "Failed to load dashboard data.",
+        );
         setError(message);
         toast.error(message);
       })
@@ -182,6 +141,47 @@ export default function PatientDashboard() {
     setLoading(true);
     setError(null);
     setReloadKey((key) => key + 1);
+  }
+
+  function handleStartEdit() {
+    setProfile(savedProfile);
+    setEditing(true);
+  }
+
+  function handleCancelEdit() {
+    setProfile(savedProfile);
+    setEditing(false);
+  }
+
+  async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const name = profile.name.trim();
+    if (name.length < 2) {
+      toast.error("Name must be at least 2 characters");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const updated = await updateMyProfile({
+        name,
+        phone: profile.phone.trim(),
+        bio: profile.bio.trim(),
+      });
+      setProfile(updated);
+      setSavedProfile(updated);
+      setEditing(false);
+      toast.success("Profile updated successfully");
+      void refetch();
+    } catch (caughtError: unknown) {
+      toast.error(
+        getApiErrorMessage(caughtError, "Failed to update profile."),
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (loading) {
@@ -233,7 +233,9 @@ export default function PatientDashboard() {
       <h2 className="mb-4 text-xl font-medium text-slate-600">
         Patient Dashboard
       </h2>
-      <p className="mb-6 text-slate-500">Welcome, {user?.name ?? "Patient"}.</p>
+      <p className="mb-6 text-slate-500">
+        Welcome, {savedProfile.name || user?.name || "Patient"}.
+      </p>
 
       {/* Appointments Section */}
       <section className="mb-6" aria-labelledby="appointments-heading">
@@ -265,8 +267,7 @@ export default function PatientDashboard() {
               </div>
               <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                {appointment.status} ·{" "}
-                {new Date(appointment.startAt).toLocaleDateString()}
+                {appointment.status} · {formatDate(appointment.startAt)}
               </p>
 
               {appointment.status === "open" && (
@@ -319,8 +320,7 @@ export default function PatientDashboard() {
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                {payment.status} ·{" "}
-                {new Date(payment.createdAt).toLocaleDateString()}
+                {payment.status} · {formatDate(payment.createdAt)}
               </p>
               {payment.status === "paid" && (
                 <a
@@ -371,8 +371,8 @@ export default function PatientDashboard() {
                     {doctor.specialty} · {doctor.clinic} · {doctor.fee} BDT
                   </p>
                 </div>
-                <span className="shrink-0 text-xs text-teal-500">
-                  ⭐ {doctor.rating}
+                <span className="shrink-0 text-xs text-teal-600">
+                  ★ {doctor.rating}
                 </span>
               </div>
             </div>
@@ -385,14 +385,68 @@ export default function PatientDashboard() {
 
       {/* Profile Section */}
       <section aria-labelledby="profile-heading">
-        <h3
-          id="profile-heading"
-          className="mb-2 text-sm font-medium text-slate-500"
-        >
-          Profile
-        </h3>
-        <p className="mb-1 text-slate-500">Email: {user?.email ?? "—"}</p>
-        <p className="text-slate-500">Role: {user?.role ?? "patient"}</p>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h3
+            id="profile-heading"
+            className="text-sm font-medium text-slate-500"
+          >
+            Profile
+          </h3>
+          {!editing && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleStartEdit}
+            >
+              Edit Profile
+            </Button>
+          )}
+        </div>
+
+        {editing ? (
+          <ProfileForm
+            idPrefix="patient-profile"
+            profile={profile}
+            saving={saving}
+            onChange={setProfile}
+            onSubmit={handleSaveProfile}
+            onCancel={handleCancelEdit}
+          />
+        ) : (
+          <dl className="grid gap-3 rounded-md border border-slate-200 bg-white p-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-slate-400">Name</dt>
+              <dd className="mt-1 font-medium text-slate-700">
+                {savedProfile.name || "Not provided"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Email</dt>
+              <dd className="mt-1 break-all text-slate-600">
+                {savedProfile.email || user?.email || "Not provided"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Phone</dt>
+              <dd className="mt-1 text-slate-600">
+                {savedProfile.phone || "Not provided"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Role</dt>
+              <dd className="mt-1 text-slate-600">
+                {user?.role ?? "patient"}
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-slate-400">Bio</dt>
+              <dd className="mt-1 whitespace-pre-line text-slate-600">
+                {savedProfile.bio || "No bio yet"}
+              </dd>
+            </div>
+          </dl>
+        )}
       </section>
     </div>
   );
