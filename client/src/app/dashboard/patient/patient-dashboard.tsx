@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { CalendarDays, Stethoscope } from "lucide-react";
 import { toast } from "sonner";
 
@@ -297,12 +298,20 @@ export default function PatientDashboard() {
 
       {/* Payment History Section */}
       <section className="mb-6" aria-labelledby="payments-heading">
-        <h3
-          id="payments-heading"
-          className="mb-2 text-sm font-medium text-slate-500"
-        >
-          Payment History
-        </h3>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h3
+            id="payments-heading"
+            className="text-sm font-medium text-slate-500"
+          >
+            Payment History
+          </h3>
+          <Link
+            href="/dashboard/patient/payment-history"
+            className="text-xs font-medium text-teal-600 hover:text-teal-700 hover:underline"
+          >
+            View all
+          </Link>
+        </div>
         <div className="space-y-2">
           {payments.map((payment) => (
             <div
