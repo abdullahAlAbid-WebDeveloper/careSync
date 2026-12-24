@@ -239,8 +239,27 @@ async function findUserOrThrow(userId: string) {
 export async function changeUserRole(
   userId: string,
   role: Role,
+  currentUserRole: Role,
 ): Promise<AdminUserDto> {
   const user = await findUserOrThrow(userId);
+
+  // Prevent admin from demoting themselves
+  if (user.role === "admin" && currentUserRole === "admin") {
+    throw new AppError(
+      "Admin cannot demote themselves. Transfer admin ownership first.",
+      400,
+    );
+  }
+
+  // Prevent removing the last admin
+  const adminCount = await UserModel.countDocuments({ role: "admin" });
+  if (role !== "admin" && user.role === "admin" && adminCount <= 1) {
+    throw new AppError(
+      "Cannot remove the last admin. At least one admin must remain.",
+      400,
+    );
+  }
+
   user.role = role;
   await user.save();
   return serializeAdminUser(user.toObject());

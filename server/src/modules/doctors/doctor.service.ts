@@ -75,7 +75,7 @@ export async function createDoctorProfile(
   input: CreateDoctorProfileInput,
 ): Promise<DoctorProfileDto> {
   // departmentId is optional - if provided, validate it exists; if not, allow creation
-  let departmentId = input.departmentId;
+  const departmentId = input.departmentId;
 
   if (departmentId) {
     const department = await DepartmentModel.findById(departmentId).lean();

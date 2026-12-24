@@ -12,15 +12,16 @@ import {
 
 const adminRouter = Router();
 
-adminRouter.use(requireAuth, requireRole("admin"));
+// Protect all admin routes with auth (role check per route)
+adminRouter.use(requireAuth);
 
-adminRouter.get("/doctors/applications", getApplications);
-adminRouter.get("/doctors/:id/documents", getDocuments);
-adminRouter.patch("/doctors/:id/approve", approveApplication);
-adminRouter.patch("/doctors/:id/reject", rejectApplication);
+adminRouter.get("/doctors/applications", requireRole("admin"), getApplications);
+adminRouter.get("/doctors/:id/documents", requireRole("admin"), getDocuments);
+adminRouter.patch("/doctors/:id/approve", requireRole("admin"), approveApplication);
+adminRouter.patch("/doctors/:id/reject", requireRole("admin"), rejectApplication);
 
-adminRouter.patch("/users/:id/role", updateUserRole);
-adminRouter.patch("/users/:id/suspend", suspendUserHandler);
-adminRouter.patch("/users/:id/reactivate", reactivateUserHandler);
+adminRouter.patch("/users/:id/role", requireRole("admin"), updateUserRole);
+adminRouter.patch("/users/:id/suspend", requireRole("admin"), suspendUserHandler);
+adminRouter.patch("/users/:id/reactivate", requireRole("admin"), reactivateUserHandler);
 
 export default adminRouter;

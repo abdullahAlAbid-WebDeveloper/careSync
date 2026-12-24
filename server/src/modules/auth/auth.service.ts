@@ -1,9 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/AppError.js";
-import { UserModel } from "../../modules/users/user.model.js";
 import { DoctorProfileModel } from "../doctors/doctor.model.js";
-import { createDoctorProfileSchema } from "../doctors/doctor.validation.js";
 import { Types } from "mongoose";
 
 const remoteJwks = createRemoteJWKSet(new URL(env.JWKS_URL));
@@ -34,7 +32,6 @@ export async function verifyAccessToken(token: string): Promise<string> {
 
 export async function createDoctorProfileForUser(
   userId: string,
-  role: "operator",
 ): Promise<void> {
   // Check if a profile already exists
   const existingProfile = await DoctorProfileModel.findOne({ userId });
@@ -55,7 +52,6 @@ export async function createDoctorProfileForUser(
     licenseDocument: "",
     experience: 0,
     verificationStatus: "pending",
-    rejectionReason: null,
     rating: 0,
   });
 }
@@ -65,7 +61,7 @@ export async function ensureDoctorProfileAfterSignup(
   role: "operator" | "patient"
 ): Promise<void> {
   if (role === "operator") {
-    await createDoctorProfileForUser(userId, "operator");
+    await createDoctorProfileForUser(userId);
   }
   // For patient role, no doctor profile needed
 }

@@ -157,6 +157,15 @@ async function ensureNoOverlap(
   }
 }
 
+async function verifyDoctorCanCreateSlots(profile: DoctorProfileRecord): Promise<void> {
+  if (profile.verificationStatus !== "approved") {
+    throw new AppError(
+      "Doctor profile must be approved to create slots. Your status is: " + profile.verificationStatus,
+      403,
+    );
+  }
+}
+
 export async function createSlot(
   userId: string,
   doctorName: string,
@@ -167,6 +176,8 @@ export async function createSlot(
   const endAt = new Date(input.endAt);
 
   validateSlotTimes(startAt, endAt);
+
+  await verifyDoctorCanCreateSlots(profile);
 
   const lockToken = await acquireDoctorSlotLock(profile._id);
 
@@ -206,6 +217,7 @@ export async function updateSlot(
   input: UpdateSlotInput,
 ): Promise<SlotDto> {
   const profile = await getOperatorProfile(userId);
+  await verifyDoctorCanCreateSlots(profile);
   const lockToken = await acquireDoctorSlotLock(profile._id);
 
   try {

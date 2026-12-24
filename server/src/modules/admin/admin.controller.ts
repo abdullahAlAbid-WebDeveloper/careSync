@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { AppError } from "../../utils/AppError.js";
 import { idParamSchema } from "../../utils/validation.js";
 import {
   approveDoctorApplication,
@@ -79,7 +80,11 @@ export const updateUserRole = async (
 ): Promise<void> => {
   const { id } = idParamSchema.parse(req.params);
   const { role } = changeUserRoleSchema.parse(req.body);
-  const user = await changeUserRole(id, role);
+  const currentUserRole = req.user?.role;
+  if (!currentUserRole) {
+    throw new AppError("Authentication required", 401);
+  }
+  const user = await changeUserRole(id, role, currentUserRole);
 
   res.status(200).json({
     success: true,
