@@ -58,9 +58,9 @@ export async function createDoctorProfileForUser(
 
 export async function ensureDoctorProfileAfterSignup(
   userId: string,
-  role: "operator" | "patient"
+  role: "doctor" | "patient"
 ): Promise<void> {
-  if (role === "operator") {
+  if (role === "doctor") {
     await createDoctorProfileForUser(userId);
   }
   // For patient role, no doctor profile needed

@@ -27,12 +27,12 @@ const patientItems: SidebarItem[] = [
   { href: "/dashboard/patient/profile", label: "Profile", icon: Users },
 ];
 
-const operatorItems: SidebarItem[] = [
-  { href: "/dashboard/operator", label: "Overview", icon: Heart },
-  { href: "/dashboard/operator/schedule", label: "Schedule & Slots", icon: Calendar },
-  { href: "/dashboard/operator/patient-queue", label: "Patient Queue", icon: Users },
-  { href: "/dashboard/operator/prescriptions", label: "Prescriptions", icon: FileText },
-  { href: "/dashboard/operator/analytics", label: "Analytics", icon: Shield },
+const doctorItems: SidebarItem[] = [
+  { href: "/dashboard/doctor", label: "Overview", icon: Heart },
+  { href: "/dashboard/doctor/schedule", label: "Schedule & Slots", icon: Calendar },
+  { href: "/dashboard/doctor/patient-queue", label: "Patient Queue", icon: Users },
+  { href: "/dashboard/doctor/prescriptions", label: "Prescriptions", icon: FileText },
+  { href: "/dashboard/doctor/analytics", label: "Analytics", icon: Shield },
 ];
 
 const adminItems: SidebarItem[] = [
@@ -77,8 +77,8 @@ export function PatientSidebar() {
   return <SidebarLinks items={patientItems} />;
 }
 
-export function OperatorSidebar() {
-  return <SidebarLinks items={operatorItems} />;
+export function DoctorSidebar() {
+  return <SidebarLinks items={doctorItems} />;
 }
 
 export function AdminSidebar() {

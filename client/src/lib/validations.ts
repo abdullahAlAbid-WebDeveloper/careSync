@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const roleSchema = z.enum(["patient", "operator"]);
+export const roleSchema = z.enum(["patient", "doctor"]);
 
 export const registerSchema = z
   .object({

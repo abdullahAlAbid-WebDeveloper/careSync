@@ -17,7 +17,7 @@ import { toast } from "sonner";
 
 import { signOut, useSession } from "@/lib/auth-client";
 
-type AppRole = "patient" | "operator" | "admin";
+type AppRole = "patient" | "doctor" | "admin";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -31,7 +31,7 @@ const NAV_LINKS = [
 function getUserRole(user: unknown): AppRole {
   if (typeof user === "object" && user !== null && "role" in user) {
     const role = (user as { role?: unknown }).role;
-    if (role === "patient" || role === "operator" || role === "admin") {
+    if (role === "patient" || role === "doctor" || role === "admin") {
       return role;
     }
   }
@@ -53,7 +53,7 @@ function getInitials(userName?: string): string {
 
 function getDashboardLink(role: AppRole): string {
   if (role === "admin") return "/dashboard/admin";
-  if (role === "operator") return "/dashboard/operator";
+  if (role === "doctor") return "/dashboard/doctor";
   return "/dashboard/patient";
 }
 
@@ -67,9 +67,9 @@ export function Navbar() {
   const role = getUserRole(user);
   const dashboardLink = getDashboardLink(role);
   const secondAccountLink =
-    role === "operator" ? "/dashboard/operator/queue" : "/dashboard/patient/appointments";
+    role === "doctor" ? "/dashboard/doctor/queue" : "/dashboard/patient/appointments";
   const secondAccountLabel =
-    role === "operator" ? "Schedule Queue" : "My Appointments";
+    role === "doctor" ? "Schedule Queue" : "My Appointments";
 
   async function handleLogout() {
     try {
@@ -150,8 +150,8 @@ export function Navbar() {
                   <LayoutDashboard className="h-4 w-4 text-slate-400" aria-hidden="true" />
                   {role === "admin"
                     ? "Admin Dashboard"
-                    : role === "operator"
-                      ? "Operator Dashboard"
+                    : role === "doctor"
+                      ? "Doctor Dashboard"
                       : "Patient Dashboard"}
                 </Link>
                 <Link

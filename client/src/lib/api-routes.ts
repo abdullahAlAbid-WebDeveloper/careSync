@@ -5,8 +5,8 @@ export const API_ROUTES = {
     payments: "/payments",
     savedDoctors: "/saved-doctors",
   },
-  operator: {
-    base: "/api/operator",
+  doctor: {
+    base: "/api/doctor",
     slots: "/slots",
   },
   admin: {

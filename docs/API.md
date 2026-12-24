@@ -50,7 +50,7 @@ The server verifies the JWT signature against `JWKS_URL`, then checks `iss` (`AU
 
 ### `GET /api/me`
 
-- **Role:** Any authenticated user (`patient`, `operator` or `admin`)
+- **Role:** Any authenticated user (`patient`, `doctor` or `admin`)
 - **Headers:** `Authorization: Bearer <token>`
 - **Request body:** None
 - **Query parameters:** None
@@ -63,7 +63,7 @@ The server verifies the JWT signature against `JWKS_URL`, then checks `iss` (`AU
     "id": "6759c2a1e4b0a12d3c4f5e67",
     "name": "Dr. Ayesha Rahman",
     "email": "ayesha.rahman@caresync.com",
-    "role": "operator",
+    "role": "doctor",
     "status": "active",
     "phone": "+8801712345678",
     "bio": "Family medicine specialist"
@@ -144,7 +144,7 @@ The server verifies the JWT signature against `JWKS_URL`, then checks `iss` (`AU
 
 ### `GET /api/doctors`
 
-- **Role:** Public — returns only approved doctor profiles whose linked user is an active operator.
+- **Role:** Public — returns only approved doctor profiles whose linked user is an active doctor.
 - **Request body:** None
 - **Query parameters:**
   - `department` — department id or department name (case-insensitive)
@@ -191,7 +191,7 @@ The server verifies the JWT signature against `JWKS_URL`, then checks `iss` (`AU
 
 ### `GET /api/doctors/me`
 
-- **Role:** Operator
+- **Role:** Doctor
 - **Headers:** `Authorization: Bearer <token>`
 - **Request body:** None
 - **Success response (`200`):** `{ "success": true, "data": { "id": "...", "userId": "...", "departmentId": "...", "specialty": "...", "clinic": "...", "location": "...", "fee": 1200, "registrationNumber": "...", "licenseDocument": "...", "experience": 8, "bio": "...", "verificationStatus": "pending", "rejectionReason": null, "rating": 0 }, "message": "Doctor profile retrieved" }`
@@ -199,7 +199,7 @@ The server verifies the JWT signature against `JWKS_URL`, then checks `iss` (`AU
 
 ### `POST /api/doctors/me`
 
-- **Role:** Operator
+- **Role:** Doctor
 - **Headers:** `Authorization: Bearer <token>`
 - **Request body:**
 
@@ -223,12 +223,12 @@ The server verifies the JWT signature against `JWKS_URL`, then checks `iss` (`AU
 
 ### `PATCH /api/doctors/me`
 
-- **Role:** Operator
+- **Role:** Doctor
 - **Headers:** `Authorization: Bearer <token>`
 - **Request body:** Any non-empty subset of the `POST /api/doctors/me` fields.
 - **Success response (`200`):** `{ "success": true, "data": { ...updated profile }, "message": "Doctor profile updated" }`
 - **Errors:** `400` invalid body, `401` unauthenticated/invalid token, `403` wrong role or suspended account, `404` profile or department not found, `409` duplicate registration number, `429` rate limit, `500` unexpected server error.
-- **Notes:** Only the logged-in operator's profile is updated. Changing `licenseDocument` or `registrationNumber` resets `verificationStatus` to `pending` and clears `rejectionReason`.
+- **Notes:** Only the logged-in doctor's profile is updated. Changing `licenseDocument` or `registrationNumber` resets `verificationStatus` to `pending` and clears `rejectionReason`.
 
 ## Admin
 
@@ -259,7 +259,7 @@ All routes below require `Authorization: Bearer <token>` with an active `admin` 
         "verificationStatus": "pending",
         "rejectionReason": null,
         "rating": 0,
-        "user": { "id": "...", "name": "Dr. Ayesha Rahman", "email": "...", "role": "operator", "status": "active" },
+        "user": { "id": "...", "name": "Dr. Ayesha Rahman", "email": "...", "role": "doctor", "status": "active" },
         "department": { "id": "...", "name": "Cardiology" }
       }
     ],
@@ -295,8 +295,8 @@ All routes below require `Authorization: Bearer <token>` with an active `admin` 
 ### `PATCH /api/admin/users/:id/role`
 
 - **Role:** Admin
-- **Request body:** `{ "role": "patient" | "operator" | "admin" }`
-- **Success response (`200`):** `{ "success": true, "data": { "id": "...", "name": "...", "email": "...", "role": "operator", "status": "active" }, "message": "User role updated" }`
+- **Request body:** `{ "role": "patient" | "doctor" | "admin" }`
+- **Success response (`200`):** `{ "success": true, "data": { "id": "...", "name": "...", "email": "...", "role": "doctor", "status": "active" }, "message": "User role updated" }`
 - **Errors:** `400` invalid id or role, `404` user not found, plus common admin errors.
 
 ### `PATCH /api/admin/users/:id/suspend`
@@ -317,7 +317,7 @@ All routes below require `Authorization: Bearer <token>` with an active `admin` 
 
 ### `POST /api/support-tickets`
 
-- **Role:** Any authenticated user (`patient`, `operator` or `admin`)
+- **Role:** Any authenticated user (`patient`, `doctor` or `admin`)
 - **Headers:** `Authorization: Bearer <token>`
 - **Request body:**
 
@@ -338,13 +338,13 @@ All routes below require `Authorization: Bearer <token>` with an active `admin` 
 
 ## Slots
 
-All operator routes below require `Authorization: Bearer <token>` for an active `operator` user. Common errors include `401` unauthenticated/invalid token, `403` wrong role or suspended account, `429` rate limit, `500` unexpected server error.
+All doctor routes below require `Authorization: Bearer <token>` for an active `doctor` user. Common errors include `401` unauthenticated/invalid token, `403` wrong role or suspended account, `429` rate limit, `500` unexpected server error.
 
 Slot times are stored as UTC and returned both as ISO `startAt`/`endAt` values and as `startAtDhaka`/`endAtDhaka` in `Asia/Dhaka` (UTC+06:00). Slot `doctorId`, `doctorName`, `clinic`, `fee` and `status` are derived by the server; client-supplied values are ignored.
 
 ### `POST /api/slots`
 
-- **Role:** Operator
+- **Role:** Doctor
 - **Headers:** `Authorization: Bearer <token>`
 - **Request body:**
 
@@ -387,29 +387,29 @@ Slot times are stored as UTC and returned both as ISO `startAt`/`endAt` values a
 
 ### `GET /api/slots/me`
 
-- **Role:** Operator
+- **Role:** Doctor
 - **Headers:** `Authorization: Bearer <token>`
 - **Request body:** None
 - **Success response (`200`):** `{ "success": true, "data": { "slots": [ { ...slot } ] }, "message": "Slots retrieved" }`
 - **Errors:** `401` unauthenticated/invalid token, `403` wrong role/suspended account, `404` doctor profile not found, `429` rate limit, `500` unexpected server error.
-- **Notes:** Returns all slots belonging to the logged-in operator, ordered by `startAt` ascending.
+- **Notes:** Returns all slots belonging to the logged-in doctor, ordered by `startAt` ascending.
 
 ### `PATCH /api/slots/:id`
 
-- **Role:** Operator (owner only)
+- **Role:** Doctor (owner only)
 - **Headers:** `Authorization: Bearer <token>`
 - **Request body:** Any non-empty subset of `{ "startAt": string, "endAt": string, "mode": "online" | "in-person" }`
 - **Success response (`200`):** `{ "success": true, "data": { ...updated slot }, "message": "Slot updated" }`
-- **Errors:** `400` invalid id/body or invalid slot time, `401` unauthenticated/invalid token, `403` wrong role/suspended account, `404` slot not found for this operator or doctor profile not found, `409` slot is held or booked, overlap with another slot, `429` rate limit, `503` slot calendar busy, `500` unexpected server error.
+- **Errors:** `400` invalid id/body or invalid slot time, `401` unauthenticated/invalid token, `403` wrong role/suspended account, `404` slot not found for this doctor or doctor profile not found, `409` slot is held or booked, overlap with another slot, `429` rate limit, `503` slot calendar busy, `500` unexpected server error.
 - **Notes:** Only `open` slots can be edited. Held and booked slots are rejected with `409`.
 
 ### `DELETE /api/slots/:id`
 
-- **Role:** Operator (owner only)
+- **Role:** Doctor (owner only)
 - **Headers:** `Authorization: Bearer <token>`
 - **Request body:** None
 - **Success response (`200`):** `{ "success": true, "data": { "id": "..." }, "message": "Slot deleted" }`
-- **Errors:** `400` invalid id, `401` unauthenticated/invalid token, `403` wrong role/suspended account, `404` slot not found for this operator or doctor profile not found, `409` slot is held or booked, `429` rate limit, `500` unexpected server error.
+- **Errors:** `400` invalid id, `401` unauthenticated/invalid token, `403` wrong role/suspended account, `404` slot not found for this doctor or doctor profile not found, `409` slot is held or booked, `429` rate limit, `500` unexpected server error.
 - **Notes:** Only `open` slots can be deleted.
 
 ### `GET /api/doctors/:doctorId/slots`
@@ -418,7 +418,7 @@ Slot times are stored as UTC and returned both as ISO `startAt`/`endAt` values a
 - **Request body:** None
 - **Success response (`200`):** `{ "success": true, "data": { "slots": [ { ...slot } ] }, "message": "Doctor slots retrieved" }`
 - **Errors:** `400` invalid doctor id, `404` doctor not found or not an approved active doctor, `429` rate limit, `500` unexpected server error.
-- **Notes:** Returns only `open` future slots for an approved doctor whose user is an active operator, ordered by `startAt` ascending. Held and booked slots are excluded.
+- **Notes:** Returns only `open` future slots for an approved doctor whose user is an active doctor, ordered by `startAt` ascending. Held and booked slots are excluded.
 
 ## Fallback
 

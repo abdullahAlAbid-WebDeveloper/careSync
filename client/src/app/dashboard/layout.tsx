@@ -6,24 +6,24 @@ import { useSession } from "@/lib/auth-client";
 import {
   AdminSidebar,
   MobileDrawerToggle,
-  OperatorSidebar,
+  DoctorSidebar,
   PatientSidebar,
 } from "@/components/dashboard/sidebar";
 
 const ROLE_HOME = {
   patient: "/dashboard/patient",
-  operator: "/dashboard/operator",
+  doctor: "/dashboard/doctor",
   admin: "/dashboard/admin",
 } as const;
 
 type AppRole = keyof typeof ROLE_HOME;
 
 function isAppRole(role: string | undefined): role is AppRole {
-  return role === "patient" || role === "operator" || role === "admin";
+  return role === "patient" || role === "doctor" || role === "admin";
 }
 
 function renderSidebar(role: AppRole) {
-  if (role === "operator") return <OperatorSidebar />;
+  if (role === "doctor") return <DoctorSidebar />;
   if (role === "admin") return <AdminSidebar />;
   return <PatientSidebar />;
 }

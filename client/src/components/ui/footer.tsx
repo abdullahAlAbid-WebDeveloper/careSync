@@ -13,7 +13,7 @@ const ACCOUNT_LINKS = [
   { href: "/login", label: "Login" },
   { href: "/register", label: "Create an account" },
   { href: "/dashboard/patient", label: "Patient Dashboard" },
-  { href: "/dashboard/operator", label: "Operator Dashboard" },
+  { href: "/dashboard/doctor", label: "Doctor Dashboard" },
 ];
 
 export default function Footer() {

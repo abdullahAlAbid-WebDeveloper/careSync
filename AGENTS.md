@@ -2,7 +2,7 @@
 
 ## PROJECT
 CareSync, a telehealth booking platform. Full spec: docs/SPEC.md.
-Roles: patient, operator (doctor or clinic), admin.
+Roles: patient, doctor, admin.
 
 ## STACK
 server/: Node.js, Express, Mongoose, TypeScript, jose, zod

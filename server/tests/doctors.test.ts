@@ -129,7 +129,7 @@ describe("Department management", () => {
 describe("Doctor profile and approval flow", () => {
   it("keeps a doctor private until an admin approves the application", async () => {
     const admin = await createUser("admin", "CareSync Admin");
-    const operator = await createUser("operator", "Dr. Ayesha Rahman");
+    const doctor = await createUser("doctor", "Dr. Ayesha Rahman");
     const department = await DepartmentModel.create({
       name: "Cardiology",
       description: "Heart care",
@@ -144,12 +144,12 @@ describe("Doctor profile and approval flow", () => {
 
     const created = await request(app)
       .post("/api/doctors/me")
-      .set("Authorization", await authHeader(operator))
+      .set("Authorization", await authHeader(doctor))
       .send(payload);
 
     expect(created.status).toBe(201);
     expect(created.body.data).toMatchObject({
-      userId: operator.id,
+      userId: doctor.id,
       verificationStatus: "pending",
       rating: 0,
       rejectionReason: null,
@@ -180,20 +180,20 @@ describe("Doctor profile and approval flow", () => {
     });
   });
 
-  it("lets operators edit only their own profile and ignores privileged fields", async () => {
+  it("lets doctors edit only their own profile and ignores privileged fields", async () => {
     const admin = await createUser("admin", "CareSync Admin");
-    const operatorA = await createUser("operator", "Dr. Ayesha Rahman");
-    const operatorB = await createUser("operator", "Dr. Kamal Hossain");
+    const doctorA = await createUser("doctor", "Dr. Ayesha Rahman");
+    const doctorB = await createUser("doctor", "Dr. Kamal Hossain");
     const patient = await createUser("patient", "Tanvir Ahmed");
     const department = await DepartmentModel.create({ name: "Cardiology" });
 
     const profileA = await request(app)
       .post("/api/doctors/me")
-      .set("Authorization", await authHeader(operatorA))
+      .set("Authorization", await authHeader(doctorA))
       .send(makeProfilePayload(department.id));
     const profileB = await request(app)
       .post("/api/doctors/me")
-      .set("Authorization", await authHeader(operatorB))
+      .set("Authorization", await authHeader(doctorB))
       .send(makeProfilePayload(department.id));
 
     await request(app)
@@ -208,30 +208,30 @@ describe("Doctor profile and approval flow", () => {
 
     const updated = await request(app)
       .patch("/api/doctors/me")
-      .set("Authorization", await authHeader(operatorA))
+      .set("Authorization", await authHeader(doctorA))
       .send({
         fee: 1500,
         bio: "Updated bio focusing on echocardiography.",
-        userId: operatorB.id,
+        userId: doctorB.id,
         verificationStatus: "pending",
       });
 
     expect(updated.status).toBe(200);
     expect(updated.body.data).toMatchObject({
       id: profileA.body.data.id,
-      userId: operatorA.id,
+      userId: doctorA.id,
       fee: 1500,
       verificationStatus: "approved",
     });
 
     const otherProfile = await request(app)
       .get("/api/doctors/me")
-      .set("Authorization", await authHeader(operatorB));
+      .set("Authorization", await authHeader(doctorB));
 
     expect(otherProfile.status).toBe(200);
     expect(otherProfile.body.data).toMatchObject({
       id: profileB.body.data.id,
-      userId: operatorB.id,
+      userId: doctorB.id,
       fee: 1200,
       verificationStatus: "pending",
     });
@@ -239,13 +239,13 @@ describe("Doctor profile and approval flow", () => {
 
   it("returns a profile to pending when its license changes", async () => {
     const admin = await createUser("admin", "CareSync Admin");
-    const operator = await createUser("operator", "Dr. Nusrat Jahan");
+    const doctor = await createUser("doctor", "Dr. Nusrat Jahan");
     const department = await DepartmentModel.create({ name: "Medicine" });
     const payload = makeProfilePayload(department.id);
 
     const created = await request(app)
       .post("/api/doctors/me")
-      .set("Authorization", await authHeader(operator))
+      .set("Authorization", await authHeader(doctor))
       .send(payload);
     const profileId = created.body.data.id as string;
 
@@ -255,7 +255,7 @@ describe("Doctor profile and approval flow", () => {
 
     const changedLicense = await request(app)
       .patch("/api/doctors/me")
-      .set("Authorization", await authHeader(operator))
+      .set("Authorization", await authHeader(doctor))
       .send({
         licenseDocument:
           "https://docs.caresync.test/licenses/renewed-license.pdf",
@@ -286,7 +286,7 @@ describe("Doctor profile and approval flow", () => {
 
     const resubmitted = await request(app)
       .patch("/api/doctors/me")
-      .set("Authorization", await authHeader(operator))
+      .set("Authorization", await authHeader(doctor))
       .send({
         licenseDocument:
           "https://docs.caresync.test/licenses/renewed-license-clear.pdf",
@@ -307,13 +307,13 @@ describe("Doctor profile and approval flow", () => {
 
   it("lets admins list applications and view documents", async () => {
     const admin = await createUser("admin", "CareSync Admin");
-    const operator = await createUser("operator", "Dr. Farhana Islam");
+    const doctor = await createUser("doctor", "Dr. Farhana Islam");
     const department = await DepartmentModel.create({ name: "Dermatology" });
     const payload = makeProfilePayload(department.id);
 
     const created = await request(app)
       .post("/api/doctors/me")
-      .set("Authorization", await authHeader(operator))
+      .set("Authorization", await authHeader(doctor))
       .send(payload);
 
     const applications = await request(app)
@@ -327,7 +327,7 @@ describe("Doctor profile and approval flow", () => {
       verificationStatus: "pending",
       licenseDocument: payload.licenseDocument,
       user: {
-        id: operator.id,
+        id: doctor.id,
         name: "Dr. Farhana Islam",
       },
     });
@@ -342,14 +342,14 @@ describe("Doctor profile and approval flow", () => {
       registrationNumber: payload.registrationNumber,
       licenseDocument: payload.licenseDocument,
       doctor: {
-        id: operator.id,
+        id: doctor.id,
         name: "Dr. Farhana Islam",
       },
     });
 
     const forbidden = await request(app)
       .get("/api/admin/doctors/applications")
-      .set("Authorization", await authHeader(operator));
+      .set("Authorization", await authHeader(doctor));
     expect(forbidden.status).toBe(403);
 
     const invalidId = await request(app)
@@ -364,12 +364,12 @@ describe("Public doctor search", () => {
     const cardiology = await DepartmentModel.create({ name: "Cardiology" });
     const medicine = await DepartmentModel.create({ name: "Medicine" });
 
-    const ayesha = await createUser("operator", "Dr. Ayesha Rahman");
-    const kamal = await createUser("operator", "Dr. Kamal Hossain");
-    const nusrat = await createUser("operator", "Dr. Nusrat Jahan");
-    const pendingDoctor = await createUser("operator", "Dr. Imran Kabir");
+    const ayesha = await createUser("doctor", "Dr. Ayesha Rahman");
+    const kamal = await createUser("doctor", "Dr. Kamal Hossain");
+    const nusrat = await createUser("doctor", "Dr. Nusrat Jahan");
+    const pendingDoctor = await createUser("doctor", "Dr. Imran Kabir");
     const suspendedDoctor = await createUser(
-      "operator",
+      "doctor",
       "Dr. Sohana Karim",
       "suspended",
     );
@@ -492,22 +492,22 @@ describe("Public doctor search", () => {
 describe("Admin user moderation", () => {
   it("can suspend, reactivate and change a user's role with immediate effect", async () => {
     const admin = await createUser("admin", "CareSync Admin");
-    const operator = await createUser("operator", "Dr. Sabina Chowdhury");
+    const doctor = await createUser("doctor", "Dr. Sabina Chowdhury");
     const department = await DepartmentModel.create({ name: "Neurology" });
 
     await request(app)
       .post("/api/doctors/me")
-      .set("Authorization", await authHeader(operator))
+      .set("Authorization", await authHeader(doctor))
       .send(makeProfilePayload(department.id));
 
     await request(app)
-      .patch(`/api/admin/doctors/${(await DoctorProfileModel.findOne({ userId: operator._id }))?.id}/approve`)
+      .patch(`/api/admin/doctors/${(await DoctorProfileModel.findOne({ userId: doctor._id }))?.id}/approve`)
       .set("Authorization", await authHeader(admin));
 
     expect((await request(app).get("/api/doctors")).body.data.pagination.total).toBe(1);
 
     const suspended = await request(app)
-      .patch(`/api/admin/users/${operator.id}/suspend`)
+      .patch(`/api/admin/users/${doctor.id}/suspend`)
       .set("Authorization", await authHeader(admin));
     expect(suspended.status).toBe(200);
     expect(suspended.body.data.status).toBe("suspended");
@@ -515,31 +515,31 @@ describe("Admin user moderation", () => {
     expect((await request(app).get("/api/doctors")).body.data.pagination.total).toBe(0);
     const blocked = await request(app)
       .get("/api/doctors/me")
-      .set("Authorization", await authHeader(operator));
+      .set("Authorization", await authHeader(doctor));
     expect(blocked.status).toBe(403);
 
     const reactivated = await request(app)
-      .patch(`/api/admin/users/${operator.id}/reactivate`)
+      .patch(`/api/admin/users/${doctor.id}/reactivate`)
       .set("Authorization", await authHeader(admin));
     expect(reactivated.status).toBe(200);
     expect(reactivated.body.data.status).toBe("active");
     expect((await request(app).get("/api/doctors")).body.data.pagination.total).toBe(1);
 
     const roleChanged = await request(app)
-      .patch(`/api/admin/users/${operator.id}/role`)
+      .patch(`/api/admin/users/${doctor.id}/role`)
       .set("Authorization", await authHeader(admin))
       .send({ role: "patient" });
     expect(roleChanged.status).toBe(200);
     expect(roleChanged.body.data.role).toBe("patient");
 
     expect((await request(app).get("/api/doctors")).body.data.pagination.total).toBe(0);
-    const noLongerOperator = await request(app)
+    const noLongerDoctor = await request(app)
       .get("/api/doctors/me")
-      .set("Authorization", await authHeader(operator));
-    expect(noLongerOperator.status).toBe(403);
+      .set("Authorization", await authHeader(doctor));
+    expect(noLongerDoctor.status).toBe(403);
 
     const invalidRole = await request(app)
-      .patch(`/api/admin/users/${operator.id}/role`)
+      .patch(`/api/admin/users/${doctor.id}/role`)
       .set("Authorization", await authHeader(admin))
       .send({ role: "superadmin" });
     expect(invalidRole.status).toBe(400);

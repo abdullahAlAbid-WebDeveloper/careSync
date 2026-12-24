@@ -9,7 +9,7 @@ import {
 
 const slotRouter = Router();
 
-slotRouter.use(requireAuth, requireRole("operator"));
+slotRouter.use(requireAuth, requireRole("doctor"));
 
 slotRouter.post("/", createSlotHandler);
 slotRouter.get("/me", getMySlotsHandler);

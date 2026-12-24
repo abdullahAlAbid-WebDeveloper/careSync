@@ -1,4 +1,4 @@
-export const ROLES = ["patient", "operator", "admin"] as const;
+export const ROLES = ["patient", "doctor", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const USER_STATUSES = ["active", "suspended"] as const;

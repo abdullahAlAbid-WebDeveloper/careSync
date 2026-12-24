@@ -30,14 +30,14 @@ let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
 
 const roleApp = express();
 roleApp.get(
-  "/operator-only",
+  "/doctor-only",
   requireAuth,
-  requireRole("operator"),
+  requireRole("doctor"),
   (_req, res) => {
     res.status(200).json({
       success: true,
       data: { allowed: true },
-      message: "Operator access granted",
+      message: "Doctor access granted",
     });
   },
 );
@@ -64,7 +64,7 @@ function signToken(
 
 async function createUser(
   overrides: {
-    role?: "patient" | "operator" | "admin";
+    role?: "patient" | "doctor" | "admin";
     status?: "active" | "suspended";
     name?: string;
   } = {},
@@ -237,7 +237,7 @@ describe("requireRole", () => {
     const token = await signToken(user.id, { role: "admin" });
 
     const response = await request(roleApp)
-      .get("/operator-only")
+      .get("/doctor-only")
       .set("Authorization", `Bearer ${token}`);
 
     expect(response.status).toBe(403);
@@ -252,11 +252,11 @@ describe("requireRole", () => {
     const token = await signToken(user.id, { role: "patient" });
     await UserModel.updateOne(
       { _id: user._id },
-      { $set: { role: "operator" } },
+      { $set: { role: "doctor" } },
     );
 
     const response = await request(roleApp)
-      .get("/operator-only")
+      .get("/doctor-only")
       .set("Authorization", `Bearer ${token}`);
 
     expect(response.status).toBe(200);

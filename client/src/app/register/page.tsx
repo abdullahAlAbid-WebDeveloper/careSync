@@ -26,7 +26,7 @@ import { authClient, signUp } from "@/lib/auth-client";
 import { registerSchema, type RegisterInput } from "@/lib/validations";
 
 const ROLE_OPTIONS: {
-  value: "patient" | "operator";
+  value: "patient" | "doctor";
   label: string;
   description: string;
   icon: typeof UserRound;
@@ -38,7 +38,7 @@ const ROLE_OPTIONS: {
     icon: UserRound,
   },
   {
-    value: "operator",
+    value: "doctor",
     label: "Doctor or clinic",
     description: "Offer slots and consult with patients.",
     icon: Stethoscope,
@@ -134,7 +134,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [selectedRole, setSelectedRole] = useState<"patient" | "operator">(
+  const [selectedRole, setSelectedRole] = useState<"patient" | "doctor">(
     "patient",
   );
 
@@ -178,8 +178,8 @@ export default function RegisterPage() {
 
       toast.success("Account created successfully! You are now signed in.");
 
-      // If user registered as operator (doctor/clinic), create doctor profile
-      if (values.role === "operator") {
+      // If user registered as doctor, create doctor profile
+      if (values.role === "doctor") {
         try {
           const doctorValues = values as RegisterInput & DoctorProfileInput;
           const apiUrl =
@@ -399,7 +399,7 @@ export default function RegisterPage() {
         </p>
 
         <div className="space-y-1.5">
-          {selectedRole === "operator" &&
+          {selectedRole === "doctor" &&
             DOCTOR_FIELDS.map((field) => {
               const fieldError = (
                 form.formState.errors as Record<

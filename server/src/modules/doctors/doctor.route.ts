@@ -16,19 +16,19 @@ doctorRouter.get("/:doctorId/slots", getDoctorSlotsHandler);
 doctorRouter.get(
   "/me",
   requireAuth,
-  requireRole("operator"),
+  requireRole("doctor"),
   getMyProfile,
 );
 doctorRouter.post(
   "/me",
   requireAuth,
-  requireRole("operator"),
+  requireRole("doctor"),
   createMyProfile,
 );
 doctorRouter.patch(
   "/me",
   requireAuth,
-  requireRole("operator"),
+  requireRole("doctor"),
   updateMyProfile,
 );
 

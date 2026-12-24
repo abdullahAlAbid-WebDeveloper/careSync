@@ -34,11 +34,11 @@ async function createUser(
 }
 
 async function authHeader(user: { _id: mongoose.Types.ObjectId }) {
-  const token = await ctx.signToken(user._id.toString(), { role: "operator" });
+  const token = await ctx.signToken(user._id.toString(), { role: "doctor" });
   return `Bearer ${token}`;
 }
 
-async function createOperator(options: {
+async function createDoctor(options: {
   departmentId: string;
   name?: string;
   fee?: number;
@@ -48,7 +48,7 @@ async function createOperator(options: {
 }) {
   const suffix = new mongoose.Types.ObjectId().toString();
   const name = options.name ?? "Dr. Ayesha Rahman";
-  const role = "operator";
+  const role = "doctor";
 
   const user = await UserModel.create({
     name,
@@ -95,7 +95,7 @@ beforeEach(async () => {
 describe("Slot creation", () => {
   it("derives doctor, clinic and fee from the authenticated profile and stores UTC", async () => {
     const department = await DepartmentModel.create({ name: "Cardiology" });
-    const { user, profile } = await createOperator({
+    const { user, profile } = await createDoctor({
       departmentId: department.id,
       name: "Dr. Ayesha Rahman",
       fee: 1200,
@@ -160,7 +160,7 @@ describe("Slot creation", () => {
 
   it("rejects past times and end times that are not after the start", async () => {
     const department = await DepartmentModel.create({ name: "Cardiology" });
-    const { user } = await createOperator({ departmentId: department.id });
+    const { user } = await createDoctor({ departmentId: department.id });
     const header = await authHeader(user);
 
     const past = await request(app)
@@ -206,7 +206,7 @@ describe("Slot creation", () => {
 describe("Slot overlap and concurrency", () => {
   it("rejects overlaps and allows back-to-back slots", async () => {
     const department = await DepartmentModel.create({ name: "Cardiology" });
-    const { user, profile } = await createOperator({
+    const { user, profile } = await createDoctor({
       departmentId: department.id,
     });
     const header = await authHeader(user);
@@ -261,14 +261,14 @@ describe("Slot overlap and concurrency", () => {
       });
     expect(after.status).toBe(201);
 
-    const otherOperator = await createOperator({
+    const otherDoctor = await createDoctor({
       departmentId: department.id,
       name: "Dr. Kamal Hossain",
       fee: 900,
     });
     const otherDoctorSameTime = await request(app)
       .post("/api/slots")
-      .set("Authorization", await authHeader(otherOperator.user))
+      .set("Authorization", await authHeader(otherDoctor.user))
       .send({
         startAt: "2030-12-24T10:00:00.000Z",
         endAt: "2030-12-24T11:00:00.000Z",
@@ -280,7 +280,7 @@ describe("Slot overlap and concurrency", () => {
 
   it("lets only one of two simultaneous overlapping requests succeed", async () => {
     const department = await DepartmentModel.create({ name: "Cardiology" });
-    const { user, profile } = await createOperator({
+    const { user, profile } = await createDoctor({
       departmentId: department.id,
     });
     const header = await authHeader(user);
@@ -307,7 +307,7 @@ describe("Slot overlap and concurrency", () => {
 describe("Slot editing and deletion", () => {
   it("blocks editing and deleting held or booked slots and checks ownership", async () => {
     const department = await DepartmentModel.create({ name: "Cardiology" });
-    const { user, profile } = await createOperator({
+    const { user, profile } = await createDoctor({
       departmentId: department.id,
     });
     const header = await authHeader(user);
@@ -406,19 +406,19 @@ describe("Slot editing and deletion", () => {
       startAtDhaka: "2030-12-24 19:00 +06:00",
     });
 
-    const otherOperator = await createOperator({
+    const otherDoctor = await createDoctor({
       departmentId: department.id,
       name: "Dr. Kamal Hossain",
     });
     const foreignEdit = await request(app)
       .patch(`/api/slots/${open.body.data.id}`)
-      .set("Authorization", await authHeader(otherOperator.user))
+      .set("Authorization", await authHeader(otherDoctor.user))
       .send({ mode: "online" });
     expect(foreignEdit.status).toBe(404);
 
     const foreignDelete = await request(app)
       .delete(`/api/slots/${open.body.data.id}`)
-      .set("Authorization", await authHeader(otherOperator.user));
+      .set("Authorization", await authHeader(otherDoctor.user));
     expect(foreignDelete.status).toBe(404);
 
     const deleted = await request(app)
@@ -436,7 +436,7 @@ describe("Slot editing and deletion", () => {
 describe("Public doctor slots", () => {
   it("lists only open future slots for approved active doctors", async () => {
     const department = await DepartmentModel.create({ name: "Cardiology" });
-    const approved = await createOperator({
+    const approved = await createDoctor({
       departmentId: department.id,
       name: "Dr. Ayesha Rahman",
       verificationStatus: "approved",
@@ -475,7 +475,7 @@ describe("Public doctor slots", () => {
       startAtDhaka: "2030-12-24 19:00 +06:00",
     });
 
-    const pending = await createOperator({
+    const pending = await createDoctor({
       departmentId: department.id,
       verificationStatus: "pending",
     });
@@ -484,7 +484,7 @@ describe("Public doctor slots", () => {
     );
     expect(pendingSlots.status).toBe(404);
 
-    const suspended = await createOperator({
+    const suspended = await createDoctor({
       departmentId: department.id,
       status: "suspended",
     });

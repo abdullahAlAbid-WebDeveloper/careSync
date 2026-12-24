@@ -4,7 +4,7 @@ Instructions for AI coding agents. Read this whole file before changing code.
 
 ## 1. Project
 
-CareSync is a role-based telehealth and specialist booking platform. Patients find verified doctors, book In-Person or Online slots, pay, and use an AI health assistant. Operators (doctors/clinics) manage slots and patients. Admins verify doctors and audit the platform.
+CareSync is a role-based telehealth and specialist booking platform. Patients find verified doctors, book In-Person or Online slots, pay, and use an AI health assistant. Doctors manage slots and patients. Admins verify doctors and audit the platform.
 
 This is a graded assignment (Assignment-10). Every requirement below is mandatory unless marked **Optional**.
 
@@ -33,7 +33,7 @@ Client and server are **separate public repositories**. Keep a copy of this file
 caresync-client/
   src/app/(public)/        home, doctors, about, contact, how-it-works, departments, assistant
   src/app/(auth)/          login, register
-  src/app/dashboard/       patient/, operator/, admin/
+  src/app/dashboard/       patient/, doctor/, admin/
   src/app/profile/
   src/app/payment/         success, fail, cancel
   src/components/          ui/, layout/, shared/, features/
@@ -52,9 +52,9 @@ Routes call controllers, controllers call services, only services touch the data
 
 ## 4. Roles and auth
 
-Roles: `patient`, `operator`, `admin`.
+Roles: `patient`, `doctor`, `admin`.
 
-- Registration fields: name, email, password, role (`patient` or `operator` only), profile image URL.
+- Registration fields: name, email, password, role (`patient` or `doctor` only), profile image URL.
 - **Never allow `admin` to be set from any request.** Admins are created by the seed script.
 - Password: minimum 6 characters, at least one uppercase and one lowercase letter. Validate on client and server.
 - Email/password plus Google login. New Google users default to `patient`.
@@ -81,7 +81,7 @@ Store date and time consistently. The business time zone is `Asia/Dhaka`.
 
 ## 6. The four technical challenges (mandatory)
 
-### 6.1 Aggregation: `GET /api/analytics/operator`
+### 6.1 Aggregation: `GET /api/analytics/doctor`
 Use `$match`, `$group` and `$project` to return total revenue (paid only), monthly appointment volume, and average patient rating for the logged-in doctor. Compute in MongoDB, not in JavaScript. Avoid double counting when joining reviews and payments.
 
 ### 6.2 No double booking
@@ -130,7 +130,7 @@ Query params: `search`, `department`, `minFee`, `maxFee`, `location`, `sort`, `p
 
 **Patient** (`/dashboard/patient`): upcoming and completed appointments with status badges, payment history, receipt download, cancel `Pending` appointments.
 
-**Operator** (`/dashboard/operator`):
+**Doctor** (`/dashboard/doctor`):
 - Create, edit, delete slots. Form inputs: date, start time, end time, fee, mode. Doctor ID, name and clinic come from the session.
 - Patient queue: details, history and symptoms, attendance, `Pending` → `In-Progress` → `Completed`, digital prescription, downloadable notes. Paid (`Confirmed`) appointments can also move to `In-Progress`.
 - Analytics and earnings, including feedback scores.
@@ -174,7 +174,7 @@ Build order: setup → auth and roles → doctors and search → slots → booki
 - [ ] Live on Vercel/Render with no CORS, 404 or 504 errors on reload
 - [ ] Private routes stay logged in after refresh
 - [ ] All four challenges tested, including two simultaneous bookings
-- [ ] Seed script creates Admin, Operator and Patient test accounts
+- [ ] Seed script creates Admin, Doctor and Patient test accounts
 - [ ] README: project name, summary, live URL, three test logins, local setup, key features
 - [ ] Both repositories public, commit targets met
 - [ ] Explanation video recorded

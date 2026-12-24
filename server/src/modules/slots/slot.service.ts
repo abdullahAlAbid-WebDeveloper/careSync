@@ -59,7 +59,7 @@ export function serializeSlot(slot: SlotRecord): SlotDto {
   };
 }
 
-async function getOperatorProfile(userId: string): Promise<DoctorProfileRecord> {
+async function getDoctorProfile(userId: string): Promise<DoctorProfileRecord> {
   const profile = await DoctorProfileModel.findOne({ userId }).lean<
     DoctorProfileRecord | null
   >();
@@ -171,7 +171,7 @@ export async function createSlot(
   doctorName: string,
   input: CreateSlotInput,
 ): Promise<SlotDto> {
-  const profile = await getOperatorProfile(userId);
+  const profile = await getDoctorProfile(userId);
   const startAt = new Date(input.startAt);
   const endAt = new Date(input.endAt);
 
@@ -203,7 +203,7 @@ export async function createSlot(
 }
 
 export async function listMySlots(userId: string): Promise<SlotDto[]> {
-  const profile = await getOperatorProfile(userId);
+  const profile = await getDoctorProfile(userId);
   const slots = await SlotModel.find({ doctorId: profile._id })
     .sort({ startAt: 1 })
     .lean<SlotRecord[]>();
@@ -216,7 +216,7 @@ export async function updateSlot(
   slotId: string,
   input: UpdateSlotInput,
 ): Promise<SlotDto> {
-  const profile = await getOperatorProfile(userId);
+  const profile = await getDoctorProfile(userId);
   await verifyDoctorCanCreateSlots(profile);
   const lockToken = await acquireDoctorSlotLock(profile._id);
 
@@ -265,7 +265,7 @@ export async function deleteSlot(
   userId: string,
   slotId: string,
 ): Promise<{ id: string }> {
-  const profile = await getOperatorProfile(userId);
+  const profile = await getDoctorProfile(userId);
   const deleted = await SlotModel.findOneAndDelete({
     _id: slotId,
     doctorId: profile._id,
@@ -304,7 +304,7 @@ export async function listPublicDoctorSlots(
 
   const doctor = await UserModel.findOne({
     _id: profile.userId,
-    role: "operator",
+    role: "doctor",
     status: "active",
   }).lean();
 

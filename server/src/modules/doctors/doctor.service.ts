@@ -270,7 +270,7 @@ export async function listPublicDoctors(query: ListDoctorsQuery): Promise<{
 
   const userMatch: Record<string, unknown> = {
     "user.status": "active",
-    "user.role": "operator",
+    "user.role": "doctor",
   };
 
   if (query.name) {
