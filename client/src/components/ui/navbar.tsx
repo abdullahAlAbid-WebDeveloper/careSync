@@ -38,9 +38,11 @@ function getUserRole(user: unknown): AppRole {
   return "patient";
 }
 
-function getAvatarText(userName?: string): string {
-  const name = userName || (session?.user?.name ?? "User");
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+/** Builds the 1-2 character avatar label shown next to the user's name. */
+function getInitials(userName?: string): string {
+  const cleanName = (userName ?? "").replace(/^dr\.?\s+/i, "");
+  const parts = cleanName.trim().split(/\s+/).filter(Boolean);
+
   if (parts.length === 0) return "U";
 
   return parts

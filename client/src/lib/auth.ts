@@ -10,7 +10,17 @@ import { nextCookies } from "better-auth/next-js";
 let authInstance: any = null;
 let authInitPromise: Promise<void> | null = null;
 
-const client = new MongoClient("mongodb://localhost:27017/database");
+// Better Auth stores its users in the dedicated `caresync` database named in
+// .env. A hardcoded localhost URI used to fail here (no local mongod), which
+// made every Better Auth route return a 500.
+const uri = process.env.MONGODB_URI;
+
+if (!uri) {
+  throw new Error("MONGODB_URI is not defined in your environment variables.");
+}
+
+// The URI carries the database name, so client.db() resolves to `caresync`.
+const client = new MongoClient(uri);
 const db = client.db();
 
 export async function getAuth() {
@@ -33,24 +43,29 @@ export async function getAuth() {
             clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
           },
         },
-        additionalFields: {
-          role: {
-            type: "string",
-            defaultValue: "patient",
-            input: true,
-          },
-          status: {
-            type: "string",
-            defaultValue: "active",
-            input: false,
-          },
-          phone: {
-            type: "string",
-            input: true,
-          },
-          bio: {
-            type: "string",
-            input: true,
+        // Better Auth 1.7.x reads additional fields from
+        // `options.user.additionalFields`. Declaring them at the top level
+        // is silently ignored, so role/status never reached the database.
+        user: {
+          additionalFields: {
+            role: {
+              type: "string",
+              defaultValue: "patient",
+              input: true,
+            },
+            status: {
+              type: "string",
+              defaultValue: "active",
+              input: false,
+            },
+            phone: {
+              type: "string",
+              input: true,
+            },
+            bio: {
+              type: "string",
+              input: true,
+            },
           },
         },
         plugins: [jwt(), nextCookies()],
