@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { z } from "zod";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt } from "better-auth/plugins";
@@ -61,10 +62,24 @@ export async function getAuth() {
             phone: {
               type: "string",
               input: true,
+              validator: {
+                input: z
+                  .string()
+                  .trim()
+                  .max(30, "Phone number must be 30 characters or fewer")
+                  .optional(),
+              },
             },
             bio: {
               type: "string",
               input: true,
+              validator: {
+                input: z
+                  .string()
+                  .trim()
+                  .max(500, "Bio must be 500 characters or fewer")
+                  .optional(),
+              },
             },
           },
         },

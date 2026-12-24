@@ -6,6 +6,16 @@ export const registerSchema = z
   .object({
     name: z.string().min(2, "Name must be at least 2 characters").trim(),
     email: z.string().email("Invalid email address").trim().toLowerCase(),
+    phone: z
+      .string()
+      .trim()
+      .max(30, "Phone number must be 30 characters or fewer")
+      .optional(),
+    bio: z
+      .string()
+      .trim()
+      .max(500, "Bio must be 500 characters or fewer")
+      .optional(),
     password: z
       .string()
       .min(6, "Password must be at least 6 characters")

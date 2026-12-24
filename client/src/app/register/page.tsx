@@ -12,6 +12,7 @@ import {
   Loader2,
   LockKeyhole,
   Mail,
+  Phone,
   Stethoscope,
   UserRound,
 } from "lucide-react";
@@ -143,6 +144,8 @@ export default function RegisterPage() {
     defaultValues: {
       name: "",
       email: "",
+      phone: "",
+      bio: "",
       password: "",
       confirmPassword: "",
       role: "patient",
@@ -160,6 +163,8 @@ export default function RegisterPage() {
         email: values.email,
         password: values.password,
         name: values.name,
+        phone: values.phone?.trim() || undefined,
+        bio: values.bio?.trim() || undefined,
         image: values.image || undefined,
         role: values.role,
         callbackURL: "/",
@@ -280,6 +285,55 @@ export default function RegisterPage() {
           {form.formState.errors.email && (
             <p className="text-xs font-medium text-red-600">
               {form.formState.errors.email.message}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="register-phone">
+            Phone{" "}
+            <span className="font-normal text-slate-400">(optional)</span>
+          </Label>
+          <div className="relative">
+            <Phone
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <Input
+              id="register-phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="+8801712345678"
+              className="h-11 rounded-xl pl-10"
+              maxLength={30}
+              {...form.register("phone")}
+              aria-invalid={!!form.formState.errors.phone}
+            />
+          </div>
+          {form.formState.errors.phone && (
+            <p className="text-xs font-medium text-red-600">
+              {form.formState.errors.phone.message}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="register-bio">
+            Bio{" "}
+            <span className="font-normal text-slate-400">(optional)</span>
+          </Label>
+          <textarea
+            id="register-bio"
+            rows={3}
+            maxLength={500}
+            placeholder="Tell us a little about yourself..."
+            className="flex min-h-20 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            {...form.register("bio")}
+            aria-invalid={!!form.formState.errors.bio}
+          />
+          {form.formState.errors.bio && (
+            <p className="text-xs font-medium text-red-600">
+              {form.formState.errors.bio.message}
             </p>
           )}
         </div>
