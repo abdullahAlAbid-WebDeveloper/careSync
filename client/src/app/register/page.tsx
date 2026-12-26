@@ -139,6 +139,7 @@ export default function RegisterPage() {
   const [departmentsError, setDepartmentsError] = useState<string | null>(
     null,
   );
+  const [imageUrl, setImageUrl] = useState<string>("");
 
   const form = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
@@ -187,6 +188,51 @@ export default function RegisterPage() {
     };
   }, [selectedRole, departments.length]);
 
+  async function uploadImage() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+
+    input.onchange = async (e: any) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = async () => {
+        const base64String = (reader.result as string).split(",")[1];
+        setIsLoading(true);
+
+        try {
+          const result = await fetch("/api/imgbb/upload", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              image: base64String,
+            }),
+            credentials: "include",
+          }).then((res) => res.json());
+
+          if (result.success) {
+            setImageUrl(result.data.imageUrl);
+            toast.success("Image uploaded successfully!");
+          } else {
+            toast.error(result.message || "Upload failed");
+          }
+        } catch (error: any) {
+          console.error("Upload error:", error);
+          toast.error(error.message || "Failed to upload image");
+        } finally {
+          setIsLoading(false);
+        }
+      };
+    };
+
+    input.click();
+  }
+
   async function onSubmit(values: RegisterInput) {
     setIsLoading(true);
 
@@ -199,7 +245,7 @@ export default function RegisterPage() {
         name: values.name,
         phone: values.phone?.trim() || undefined,
         bio: values.bio?.trim() || undefined,
-        image: values.image || undefined,
+        image: imageUrl || undefined,
         role: values.role,
         callbackURL: "/",
       } as unknown as Parameters<typeof authClient.signUp.email>[0];
@@ -372,6 +418,55 @@ export default function RegisterPage() {
           )}
         </div>
 
+        <div className="grid gap-2 sm:grid-cols-2">
+          {ROLE_OPTIONS.map((option) => {
+            const Icon = option.icon;
+            const isSelected = selectedRole === option.value;
+
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setSelectedRole(option.value);
+                  if (option.value === "doctor") {
+                    setDepartmentsLoading(true);
+                    setDepartmentsError(null);
+                  }
+                  form.setValue("role", option.value, {
+                    shouldValidate: true,
+                  });
+                }}
+                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                  isSelected
+                    ? "border-teal-500 bg-teal-50 ring-2 ring-teal-500/20"
+                    : "border-slate-200 bg-white hover:border-teal-300"
+                }`}
+              >
+                <span
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    isSelected
+                      ? "bg-teal-600 text-white"
+                      : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold text-slate-900">
+                    {option.label}
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-4 text-slate-500">
+                    {option.description}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <input type="hidden" {...form.register("role")} />
+
         <div className="space-y-1.5">
           <Label>Register as</Label>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -424,148 +519,200 @@ export default function RegisterPage() {
           <input type="hidden" {...form.register("role")} />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="register-password">Password</Label>
-            <div className="relative">
-              <LockKeyhole
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
-              <Input
-                id="register-password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                placeholder="Create a password"
-                className="h-11 rounded-xl pl-10 pr-11"
-                {...form.register("password")}
-                aria-invalid={!!form.formState.errors.password}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((visible) => !visible)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-600"
-              >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-            {form.formState.errors.password && (
-              <p className="text-xs font-medium text-red-600">
-                {form.formState.errors.password.message}
-              </p>
-            )}
+        <div className="space-y-1.5">
+          <Label htmlFor="register-password">Password</Label>
+          <div className="relative">
+            <LockKeyhole
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <Input
+              id="register-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Create a password"
+              className="h-11 rounded-xl pl-10 pr-11"
+              {...form.register("password")}
+              aria-invalid={!!form.formState.errors.password}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-600"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
+          {form.formState.errors.password && (
+            <p className="text-xs font-medium text-red-600">
+              {form.formState.errors.password.message}
+            </p>
+          )}
+        </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="register-confirm-password">Confirm password</Label>
-            <div className="relative">
-              <LockKeyhole
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
-              <Input
-                id="register-confirm-password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                placeholder="Repeat your password"
-                className="h-11 rounded-xl pl-10"
-                {...form.register("confirmPassword")}
-                aria-invalid={!!form.formState.errors.confirmPassword}
-              />
-            </div>
-            {form.formState.errors.confirmPassword && (
-              <p className="text-xs font-medium text-red-600">
-                {form.formState.errors.confirmPassword.message}
-              </p>
-            )}
+        <div className="space-y-1.5">
+          <Label htmlFor="register-confirm-password">Confirm password</Label>
+          <div className="relative">
+            <LockKeyhole
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <Input
+              id="register-confirm-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Repeat your password"
+              className="h-11 rounded-xl pl-10"
+              {...form.register("confirmPassword")}
+              aria-invalid={!!form.formState.errors.confirmPassword}
+            />
           </div>
+          {form.formState.errors.confirmPassword && (
+            <p className="text-xs font-medium text-red-600">
+              {form.formState.errors.confirmPassword.message}
+            </p>
+          )}
         </div>
 
         <p className="text-xs leading-5 text-slate-500">
           Use at least 6 characters with one uppercase and one lowercase letter.
         </p>
 
+        {selectedRole === "doctor" && (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="register-departmentId">Department</Label>
+              {departmentsLoading ? (
+                <p className="text-sm text-slate-500">
+                  Loading departments...
+                </p>
+              ) : departmentsError ? (
+                <p className="text-sm text-red-600">{departmentsError}</p>
+              ) : departments.length === 0 ? (
+                <p className="text-sm text-amber-700">
+                  No departments are available yet. Ask an admin to create
+                  one, then complete your profile in the dashboard.
+                </p>
+              ) : (
+                <select
+                  id="register-departmentId"
+                  className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  {...form.register("departmentId")}
+                  aria-invalid={!!form.formState.errors.departmentId}
+                  defaultValue=""
+                >
+                  <option value="">Select a department</option>
+                  {departments.map((department) => (
+                    <option key={department.id} value={department.id}>
+                      {department.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {form.formState.errors.departmentId && (
+                <p className="text-xs font-medium text-red-600">
+                  {form.formState.errors.departmentId.message}
+                </p>
+              )}
+            </div>
+
+            {DOCTOR_FIELDS.map((field) => {
+              const fieldError = form.formState.errors[field.name];
+
+              return (
+                <div key={field.name} className="space-y-1.5">
+                  <Label htmlFor={`register-${field.name}`}>
+                    {field.label}
+                  </Label>
+                  <Input
+                    id={`register-${field.name}`}
+                    type={field.type || "text"}
+                    placeholder={field.placeholder}
+                    className="h-11 rounded-xl"
+                    {...form.register(field.name)}
+                    aria-invalid={!!fieldError}
+                  />
+                  {fieldError?.message && (
+                    <p className="text-xs font-medium text-red-600">
+                      {fieldError.message}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </>
+        )}
+
         <div className="space-y-1.5">
-          {selectedRole === "doctor" && (
-            <>
-              <div className="space-y-1.5">
-                <Label htmlFor="register-departmentId">Department</Label>
-                {departmentsLoading ? (
-                  <p className="text-sm text-slate-500">
-                    Loading departments...
-                  </p>
-                ) : departmentsError ? (
-                  <p className="text-sm text-red-600">{departmentsError}</p>
-                ) : departments.length === 0 ? (
-                  <p className="text-sm text-amber-700">
-                    No departments are available yet. Ask an admin to create
-                    one, then complete your profile in the dashboard.
-                  </p>
-                ) : (
-                  <select
-                    id="register-departmentId"
-                    className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    {...form.register("departmentId")}
-                    aria-invalid={!!form.formState.errors.departmentId}
-                    defaultValue=""
-                  >
-                    <option value="">Select a department</option>
-                    {departments.map((department) => (
-                      <option key={department.id} value={department.id}>
-                        {department.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {form.formState.errors.departmentId && (
-                  <p className="text-xs font-medium text-red-600">
-                    {form.formState.errors.departmentId.message}
-                  </p>
-                )}
-              </div>
-
-              {DOCTOR_FIELDS.map((field) => {
-                const fieldError = form.formState.errors[field.name];
-
-                return (
-                  <div key={field.name} className="space-y-1.5">
-                    <Label htmlFor={`register-${field.name}`}>
-                      {field.label}
-                    </Label>
-                    <Input
-                      id={`register-${field.name}`}
-                      type={field.type || "text"}
-                      placeholder={field.placeholder}
-                      className="h-11 rounded-xl"
-                      {...form.register(field.name)}
-                      aria-invalid={!!fieldError}
-                    />
-                    {fieldError?.message && (
-                      <p className="text-xs font-medium text-red-600">
-                        {fieldError.message}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </>
-          )}
-
           <Label htmlFor="register-image">
-            Profile image URL{" "}
+            Profile Image{" "}
             <span className="font-normal text-slate-400">(optional)</span>
           </Label>
+
+          <div className="relative">
+            {/* Image preview */}
+            {imageUrl && (
+              <div className="mt-2">
+                <img
+                  src={imageUrl}
+                  alt="Preview"
+                  className="h-16 w-16 rounded-xl object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => setImageUrl("")}
+                  className="absolute -top-1 -right-1 text-xs text-slate-400 hover:text-slate-600"
+                  aria-label="Remove image"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {/* Upload button */}
+            <button
+              type="button"
+              onClick={() => uploadImage()}
+              className="mt-2 w-full rounded-xl border border-teal-300 bg-teal-50 text-sm font-medium text-teal-600 hover:bg-teal-100 transition-colors flex items-center justify-center gap-2"
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v2.99h3.87c2.26-2.08 3.57-5.15 3.57-8.63z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-2.99c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.29v3.09A11.99 11.99 0 0 0 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.29 14.3A7.2 7.2 0 0 1 4.91 12c0-.8.14-1.57.38-2.3V6.61H1.29A11.99 11.99 0 0 0 0 12c0 1.94.47 3.77 1.29 5.39l4-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.18 15.24 0 12 0A11.99 11.99 0 0 0 1.29 6.61l4 3.09C6.23 6.86 8.88 4.75 12 4.75z"
+                />
+              </svg>
+              Upload from Device
+            </button>
+          </div>
+
+          {/* Hidden image input */}
           <Input
             id="register-image"
             type="url"
             autoComplete="url"
             placeholder="https://example.com/avatar.jpg"
-            className="h-11 rounded-xl"
+            className="hidden"
             {...form.register("image")}
             aria-invalid={!!form.formState.errors.image}
           />

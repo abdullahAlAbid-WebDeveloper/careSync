@@ -9,6 +9,7 @@ import supportTicketRouter from "../modules/support-tickets/supportTicket.route.
 import slotRouter from "../modules/slots/slot.route.js";
 import userRouter from "../modules/users/user.route.js";
 import paymentsRouter from "../modules/payments/payment.route.js";
+import imgbbRouter from "../modules/imgbb/imgbb.route.js";
 
 const apiRouter = Router();
 
@@ -23,5 +24,6 @@ apiRouter.use("/support-tickets", supportTicketRouter);
 apiRouter.use("/slots", slotRouter);
 apiRouter.use("/users", userRouter);
 apiRouter.use("/payments", paymentsRouter);
+apiRouter.use("/imgbb", imgbbRouter);
 
 export default apiRouter;
