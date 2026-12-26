@@ -5,9 +5,15 @@ import {
   getPatientPayments,
   getSavedDoctors,
   getPatientProfile,
+  removeSavedDoctor,
+  saveDoctor,
   updatePatientProfile,
 } from "./patient.service.js";
-import { patientListQuerySchema } from "./patient.validation.js";
+import {
+  patientListQuerySchema,
+  savedDoctorParamsSchema,
+  saveDoctorSchema,
+} from "./patient.validation.js";
 
 const requireUserId = (req: Request): string => {
   if (!req.user) {
@@ -55,6 +61,34 @@ export const getSavedDoctorsHandler = async (
     success: true,
     data,
     message: "Saved doctors retrieved",
+  });
+};
+
+export const saveDoctorHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const input = saveDoctorSchema.parse(req.body);
+  const result = await saveDoctor(requireUserId(req), input);
+
+  res.status(result.created ? 201 : 200).json({
+    success: true,
+    data: result.savedDoctor,
+    message: result.created ? "Doctor saved" : "Doctor already saved",
+  });
+};
+
+export const removeSavedDoctorHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { doctorId } = savedDoctorParamsSchema.parse(req.params);
+  const data = await removeSavedDoctor(requireUserId(req), doctorId);
+
+  res.status(200).json({
+    success: true,
+    data,
+    message: "Doctor removed from saved list",
   });
 };
 

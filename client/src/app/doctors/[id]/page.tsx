@@ -9,5 +9,5 @@ export default async function DoctorDetailPage({
 }) {
   const { id } = await params;
 
-  return <DoctorBooking doctorId={id} />;
+  return <DoctorBooking key={id} doctorId={id} />;
 }

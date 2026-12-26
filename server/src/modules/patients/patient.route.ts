@@ -5,6 +5,8 @@ import {
   getPatientPaymentsHandler,
   getSavedDoctorsHandler,
   getPatientProfileHandler,
+  removeSavedDoctorHandler,
+  saveDoctorHandler,
   updatePatientProfileHandler,
 } from "./patient.controller.js";
 
@@ -16,6 +18,8 @@ patientRouter.use(requireAuth);
 patientRouter.get("/appointments", getPatientAppointmentsHandler);
 patientRouter.get("/payments", getPatientPaymentsHandler);
 patientRouter.get("/saved-doctors", getSavedDoctorsHandler);
+patientRouter.post("/saved-doctors", saveDoctorHandler);
+patientRouter.delete("/saved-doctors/:doctorId", removeSavedDoctorHandler);
 patientRouter.get("/profile", getPatientProfileHandler);
 patientRouter.patch("/profile", updatePatientProfileHandler);
 

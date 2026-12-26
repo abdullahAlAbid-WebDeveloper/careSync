@@ -9,6 +9,7 @@ import {
   CalendarDays,
   CircleAlert,
   Clock,
+  Heart,
   MapPin,
   Star,
   Stethoscope,
@@ -24,6 +25,9 @@ import {
   fetchPublicDoctor,
   fetchPublicDoctorSlots,
   getApiErrorMessage,
+  isDoctorSaved,
+  saveDoctor,
+  unsaveDoctor,
   type Appointment,
   type PublicDoctor,
   type Slot,
@@ -57,6 +61,11 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+
+  const [isSaved, setIsSaved] = useState(false);
+  const [savedStatusLoading, setSavedStatusLoading] = useState(true);
+  const [savedStatusError, setSavedStatusError] = useState<string | null>(null);
+  const [savingSaved, setSavingSaved] = useState(false);
 
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [symptoms, setSymptoms] = useState("");
@@ -97,11 +106,72 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
     };
   }, [doctorId, reloadKey]);
 
+  const doctorLoaded = doctor !== null;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!isPatient || !doctorLoaded) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    isDoctorSaved(doctorId)
+      .then((saved) => {
+        if (!cancelled) {
+          setIsSaved(saved);
+          setSavedStatusError(null);
+        }
+      })
+      .catch((caughtError: unknown) => {
+        if (cancelled) return;
+        setSavedStatusError(
+          getApiErrorMessage(
+            caughtError,
+            "Could not check whether this doctor is saved.",
+          ),
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setSavedStatusLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [doctorId, doctorLoaded, isPatient]);
+
   function handleRetry() {
     setLoading(true);
     setError(null);
     setNotFound(false);
     setReloadKey((key) => key + 1);
+  }
+
+  async function handleToggleSaved() {
+    if (!doctor) return;
+
+    setSavingSaved(true);
+    setSavedStatusError(null);
+
+    try {
+      if (isSaved) {
+        await unsaveDoctor(doctor.id);
+        setIsSaved(false);
+        toast.success("Doctor removed from saved list.");
+      } else {
+        await saveDoctor(doctor.id);
+        setIsSaved(true);
+        toast.success("Doctor saved.");
+      }
+    } catch (caughtError: unknown) {
+      toast.error(
+        getApiErrorMessage(caughtError, "Failed to update saved doctors."),
+      );
+    } finally {
+      setSavingSaved(false);
+    }
   }
 
   async function handleBook(event: FormEvent<HTMLFormElement>) {
@@ -279,14 +349,50 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:text-right">
-            <p className="text-xs text-slate-500">Consultation fee</p>
-            <p className="mt-1 text-xl font-bold text-slate-900">
-              {formatFee(doctor.fee)}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Pay at the clinic or online
-            </p>
+          <div className="flex flex-col gap-3 sm:items-end">
+            {isPatient ? (
+              <div className="flex flex-col items-stretch gap-1 sm:items-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isSaved ? "default" : "outline"}
+                  onClick={() => void handleToggleSaved()}
+                  disabled={savedStatusLoading || savingSaved}
+                  aria-pressed={isSaved}
+                >
+                  <Heart
+                    className={`mr-2 h-4 w-4 ${
+                      isSaved ? "fill-current" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {savedStatusLoading
+                    ? "Checking..."
+                    : savingSaved
+                      ? "Saving..."
+                      : isSaved
+                        ? "Saved"
+                        : "Save doctor"}
+                </Button>
+                {savedStatusError && (
+                  <p
+                    role="alert"
+                    className="max-w-56 text-xs text-red-600 sm:text-right"
+                  >
+                    {savedStatusError}
+                  </p>
+                )}
+              </div>
+            ) : null}
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:text-right">
+              <p className="text-xs text-slate-500">Consultation fee</p>
+              <p className="mt-1 text-xl font-bold text-slate-900">
+                {formatFee(doctor.fee)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Pay at the clinic or online
+              </p>
+            </div>
           </div>
         </div>
 

@@ -373,12 +373,20 @@ export default function PatientDashboard() {
 
       {/* Saved Doctors Section */}
       <section className="mb-6" aria-labelledby="saved-doctors-heading">
-        <h3
-          id="saved-doctors-heading"
-          className="mb-2 text-sm font-medium text-slate-500"
-        >
-          Saved Doctors
-        </h3>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h3
+            id="saved-doctors-heading"
+            className="text-sm font-medium text-slate-500"
+          >
+            Saved Doctors
+          </h3>
+          <Link
+            href="/dashboard/patient/saved-doctors"
+            className="text-xs font-medium text-teal-700 hover:underline"
+          >
+            View all
+          </Link>
+        </div>
         <div className="space-y-2">
           {savedDoctors.map((doctor) => (
             <div

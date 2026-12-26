@@ -603,6 +603,69 @@ All routes below require `Authorization: Bearer <token>` for an active `patient`
 - **Errors:** `400` invalid query, `401` unauthenticated/invalid token, `403` wrong role or suspended account, `429` rate limit, `500` unexpected server error.
 - **Notes:** Returns only the logged-in patient's own appointments, newest `startAt` first.
 
+## Patients
+
+### `GET /api/patients/saved-doctors`
+
+- **Role:** Patient
+- **Headers:** `Authorization: Bearer <token>`
+- **Query parameters:** `skip` integer >= 0 (default `0`), `limit` integer 1–50 (default `10`)
+- **Success response (`200`):**
+
+```json
+{
+  "success": true,
+  "data": {
+    "savedDoctors": [
+      {
+        "id": "6759c2a1e4b0a12d3c4f5e67",
+        "name": "Dr. Ayesha Rahman",
+        "image": null,
+        "specialty": "Cardiology",
+        "clinic": "CareSync Heart Centre",
+        "location": "Dhanmondi, Dhaka",
+        "fee": 1200,
+        "experience": 8,
+        "bio": "Consultant cardiologist...",
+        "rating": 4.8,
+        "department": { "id": "...", "name": "Cardiology" },
+        "savedAt": "2026-12-26T10:00:00.000Z"
+      }
+    ],
+    "pagination": {
+      "total": 1,
+      "page": 1,
+      "limit": 10,
+      "totalPages": 1,
+      "skip": 0
+    }
+  },
+  "message": "Saved doctors retrieved"
+}
+```
+
+- **Notes:** Returns only the logged-in patient's own saved doctors, newest saved first. Only approved doctor profiles whose linked user is an active doctor are included. `id` is the doctor profile id.
+- **Errors:** `400` invalid query, `401` unauthenticated/invalid token, `403` wrong role or suspended account, `429` rate limit, `500` unexpected server error.
+
+### `POST /api/patients/saved-doctors`
+
+- **Role:** Patient
+- **Headers:** `Authorization: Bearer <token>`
+- **Request body:** `{ "doctorId": "6759c2a1e4b0a12d3c4f5e67" }` (`doctorId` must be a valid doctor profile id; additional fields are rejected).
+- **Success response (`201`):** `{ "success": true, "data": { ...saved doctor }, "message": "Doctor saved" }`
+- **Already saved (`200`):** `{ "success": true, "data": { ...saved doctor }, "message": "Doctor already saved" }`
+- **Errors:** `400` invalid body or doctor id, `401` unauthenticated/invalid token, `403` wrong role or suspended account, `404` doctor not found or not an approved active doctor, `429` rate limit, `500` unexpected server error.
+- **Notes:** Saving is idempotent and scoped to the user id from the token. The saved doctor must have an approved profile and an active doctor account.
+
+### `DELETE /api/patients/saved-doctors/:doctorId`
+
+- **Role:** Patient
+- **Headers:** `Authorization: Bearer <token>`
+- **Request body:** None
+- **Success response (`200`):** `{ "success": true, "data": { "doctorId": "..." }, "message": "Doctor removed from saved list" }`
+- **Errors:** `400` invalid doctor id, `401` unauthenticated/invalid token, `403` wrong role or suspended account, `404` saved doctor not found for this patient, `429` rate limit, `500` unexpected server error.
+- **Notes:** Ownership is enforced in the delete query using the patient id from the token, so one patient cannot remove another patient's saved doctor.
+
 ## Fallback
 
 ### Any unmatched route

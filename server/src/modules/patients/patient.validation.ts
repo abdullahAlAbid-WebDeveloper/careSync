@@ -1,10 +1,22 @@
 import { z } from "zod";
-import { queryInteger } from "../../utils/validation.js";
+import { objectIdSchema, queryInteger } from "../../utils/validation.js";
 
 export const patientListQuerySchema = z.object({
   skip: queryInteger({ defaultValue: 0, min: 0 }),
   limit: queryInteger({ defaultValue: 10, min: 1, max: 50 }),
 });
+
+export const saveDoctorSchema = z
+  .object({
+    doctorId: objectIdSchema,
+  })
+  .strict();
+
+export const savedDoctorParamsSchema = z.object({
+  doctorId: objectIdSchema,
+});
+
+export type SaveDoctorInput = z.infer<typeof saveDoctorSchema>;
 
 export const patientProfileUpdateSchema = z
   .object({

@@ -1,11 +1,55 @@
+import { Types, type PipelineStage } from "mongoose";
 import { AppError } from "../../utils/AppError.js";
 import {
   AppointmentModel,
   type AppointmentStatus,
 } from "../appointments/appointment.model.js";
-import { UserModel } from "../users/user.model.js";
+import { DepartmentModel } from "../departments/department.model.js";
+import {
+  DoctorProfileModel,
+  type DoctorProfileDocument,
+} from "../doctors/doctor.model.js";
+import { UserModel, type UserDocument } from "../users/user.model.js";
 import { PatientModel } from "./patient.model.js";
-import { patientProfileUpdateSchema } from "./patient.validation.js";
+import {
+  patientProfileUpdateSchema,
+  type SaveDoctorInput,
+} from "./patient.validation.js";
+import {
+  SavedDoctorModel,
+  type SavedDoctorDocument,
+} from "./saved-doctor.model.js";
+
+type DoctorProfileRecord = DoctorProfileDocument & { _id: Types.ObjectId };
+type UserRecord = UserDocument & { _id: Types.ObjectId };
+type SavedDoctorRecord = SavedDoctorDocument & { _id: Types.ObjectId };
+type DepartmentRecord = { _id: Types.ObjectId; name: string };
+
+interface SavedDoctorFacetResult {
+  items: SavedDoctorRow[];
+  total: Array<{ count: number }>;
+}
+
+interface SavedDoctorRow {
+  createdAt?: Date;
+  doctor: {
+    _id: Types.ObjectId;
+    departmentId: Types.ObjectId;
+    specialty: string;
+    clinic: string;
+    location: string;
+    fee: number;
+    experience: number;
+    bio?: string;
+    rating: number;
+  };
+  user: {
+    _id: Types.ObjectId;
+    name: string;
+    image?: string;
+  };
+  department?: DepartmentRecord;
+}
 
 interface Pagination {
   total: number;
@@ -44,17 +88,27 @@ export interface PatientPayments {
 
 export interface SavedDoctor {
   id: string;
-  userId: string;
   name: string;
+  image: string | null;
   specialty: string;
   clinic: string;
+  location: string;
   fee: number;
+  experience: number;
+  bio: string | null;
   rating: number;
+  department: { id: string; name: string } | null;
+  savedAt: string;
 }
 
 export interface SavedDoctors {
   savedDoctors: SavedDoctor[];
   pagination: Pagination;
+}
+
+export interface SaveDoctorResult {
+  savedDoctor: SavedDoctor;
+  created: boolean;
 }
 
 export interface UserProfile {
@@ -172,6 +226,68 @@ export async function getPatientPayments(
   };
 }
 
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === 11000
+  );
+}
+
+function serializeSavedDoctor(input: {
+  savedAt: Date;
+  doctor: DoctorProfileRecord;
+  user: UserRecord;
+  department: DepartmentRecord | null;
+}): SavedDoctor {
+  const { savedAt, doctor, user, department } = input;
+
+  return {
+    id: doctor._id.toString(),
+    name: user.name,
+    image: user.image ?? null,
+    specialty: doctor.specialty,
+    clinic: doctor.clinic,
+    location: doctor.location,
+    fee: doctor.fee,
+    experience: doctor.experience,
+    bio: doctor.bio ?? null,
+    rating: doctor.rating,
+    department: department
+      ? { id: department._id.toString(), name: department.name }
+      : null,
+    savedAt: savedAt.toISOString(),
+  };
+}
+
+async function getApprovedActiveDoctor(doctorId: string): Promise<{
+  profile: DoctorProfileRecord;
+  user: UserRecord;
+}> {
+  const doctorObjectId = new Types.ObjectId(doctorId);
+  const profile = await DoctorProfileModel.findOne({
+    _id: doctorObjectId,
+    verificationStatus: "approved",
+  }).lean<DoctorProfileRecord | null>();
+
+  if (!profile) {
+    throw new AppError("Doctor not found", 404);
+  }
+
+  const user = await UserModel.findOne({
+    _id: profile.userId,
+    role: "doctor",
+    status: "active",
+  }).lean<UserRecord | null>();
+
+  if (!user) {
+    throw new AppError("Doctor not found", 404);
+  }
+
+  return { profile, user };
+}
+
 export async function getSavedDoctors(
   userId: string,
   query?: { skip?: number; limit?: number },
@@ -181,34 +297,149 @@ export async function getSavedDoctors(
 
   await requirePatient(userId);
 
-  // Return some sample saved doctors
-  const savedDoctors: SavedDoctor[] = [
+  const pipeline: PipelineStage[] = [
+    { $match: { patientId: new Types.ObjectId(userId) } },
+    { $sort: { createdAt: -1, _id: -1 } },
     {
-      id: "1",
-      userId,
-      name: "Dr. Ayesha Rahman",
-      specialty: "Cardiology",
-      clinic: "CareSync Heart Centre",
-      fee: 1200,
-      rating: 4.8,
+      $lookup: {
+        from: "doctorprofiles",
+        localField: "doctorId",
+        foreignField: "_id",
+        as: "doctor",
+      },
     },
+    { $unwind: "$doctor" },
+    { $match: { "doctor.verificationStatus": "approved" } },
     {
-      id: "2",
-      userId,
-      name: "Dr. Karim Khan",
-      specialty: "Orthopedics",
-      clinic: "Dhaka Ortho Hospital",
-      fee: 800,
-      rating: 4.5,
+      $lookup: {
+        from: "user",
+        localField: "doctor.userId",
+        foreignField: "_id",
+        as: "user",
+      },
+    },
+    { $unwind: "$user" },
+    { $match: { "user.role": "doctor", "user.status": "active" } },
+    {
+      $lookup: {
+        from: "departments",
+        localField: "doctor.departmentId",
+        foreignField: "_id",
+        as: "department",
+      },
+    },
+    { $unwind: { path: "$department", preserveNullAndEmptyArrays: true } },
+    {
+      $facet: {
+        items: [{ $skip: skip }, { $limit: limit }],
+        total: [{ $count: "count" }],
+      },
     },
   ];
 
-  const total = savedDoctors.length;
+  const [result] = await SavedDoctorModel.aggregate<SavedDoctorFacetResult>(
+    pipeline,
+  );
+  const rows = result?.items ?? [];
+  const total = result?.total[0]?.count ?? 0;
 
   return {
-    savedDoctors,
+    savedDoctors: rows.map((row) => ({
+      id: row.doctor._id.toString(),
+      name: row.user.name,
+      image: row.user.image ?? null,
+      specialty: row.doctor.specialty,
+      clinic: row.doctor.clinic,
+      location: row.doctor.location,
+      fee: row.doctor.fee,
+      experience: row.doctor.experience,
+      bio: row.doctor.bio ?? null,
+      rating: row.doctor.rating,
+      department: row.department
+        ? { id: row.department._id.toString(), name: row.department.name }
+        : null,
+      savedAt: (row.createdAt ?? new Date()).toISOString(),
+    })),
     pagination: buildPagination(total, skip, limit),
   };
+}
+
+export async function saveDoctor(
+  userId: string,
+  input: SaveDoctorInput,
+): Promise<SaveDoctorResult> {
+  await requirePatient(userId);
+
+  const { profile, user } = await getApprovedActiveDoctor(input.doctorId);
+  const patientId = new Types.ObjectId(userId);
+
+  const existing = await SavedDoctorModel.findOne({
+    patientId,
+    doctorId: profile._id,
+  }).lean<SavedDoctorRecord | null>();
+
+  let savedRecord: SavedDoctorRecord;
+  let created = false;
+
+  if (existing) {
+    savedRecord = existing;
+  } else {
+    try {
+      const createdRecord = await SavedDoctorModel.create({
+        patientId,
+        doctorId: profile._id,
+      });
+      savedRecord = createdRecord.toObject();
+      created = true;
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) {
+        throw error;
+      }
+
+      const concurrentRecord = await SavedDoctorModel.findOne({
+        patientId,
+        doctorId: profile._id,
+      }).lean<SavedDoctorRecord | null>();
+
+      if (!concurrentRecord) {
+        throw error;
+      }
+
+      savedRecord = concurrentRecord;
+    }
+  }
+
+  const department = await DepartmentModel.findById(profile.departmentId)
+    .select("name")
+    .lean<DepartmentRecord | null>();
+
+  return {
+    savedDoctor: serializeSavedDoctor({
+      savedAt: savedRecord.createdAt ?? new Date(),
+      doctor: profile,
+      user,
+      department,
+    }),
+    created,
+  };
+}
+
+export async function removeSavedDoctor(
+  userId: string,
+  doctorId: string,
+): Promise<{ doctorId: string }> {
+  await requirePatient(userId);
+
+  const deleted = await SavedDoctorModel.findOneAndDelete({
+    patientId: new Types.ObjectId(userId),
+    doctorId: new Types.ObjectId(doctorId),
+  }).lean();
+
+  if (!deleted) {
+    throw new AppError("Saved doctor not found", 404);
+  }
+
+  return { doctorId };
 }
 
 export async function getPatientProfile(

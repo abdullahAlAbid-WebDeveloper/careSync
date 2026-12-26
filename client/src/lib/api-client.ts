@@ -337,6 +337,83 @@ export async function fetchPublicDoctorSlots(
   return data?.slots ?? [];
 }
 
+export interface SavedDoctor {
+  id: string;
+  name: string;
+  image: string | null;
+  specialty: string;
+  clinic: string;
+  location: string;
+  fee: number;
+  experience: number;
+  bio: string | null;
+  rating: number;
+  department: { id: string; name: string } | null;
+  savedAt: string;
+}
+
+export interface SavedDoctorsResponse {
+  savedDoctors: SavedDoctor[];
+  pagination: AdminPagination;
+}
+
+export async function fetchSavedDoctors(
+  params: { skip?: number; limit?: number } = {},
+): Promise<SavedDoctorsResponse> {
+  const query = new URLSearchParams();
+  if (params.skip !== undefined) query.set("skip", String(params.skip));
+  if (params.limit !== undefined) query.set("limit", String(params.limit));
+
+  const queryString = query.toString();
+  return apiFetch<SavedDoctorsResponse>(
+    `${API_ROUTES.patient.base}${API_ROUTES.patient.savedDoctors}${
+      queryString ? `?${queryString}` : ""
+    }`,
+  );
+}
+
+export async function saveDoctor(doctorId: string): Promise<SavedDoctor> {
+  return apiFetch<SavedDoctor>(
+    `${API_ROUTES.patient.base}${API_ROUTES.patient.savedDoctors}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ doctorId }),
+    },
+  );
+}
+
+export async function unsaveDoctor(
+  doctorId: string,
+): Promise<{ doctorId: string }> {
+  return apiFetch<{ doctorId: string }>(
+    `${API_ROUTES.patient.base}${API_ROUTES.patient.savedDoctors}/${encodeURIComponent(
+      doctorId,
+    )}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function isDoctorSaved(doctorId: string): Promise<boolean> {
+  const limit = 50;
+  let skip = 0;
+
+  for (;;) {
+    const data = await fetchSavedDoctors({ skip, limit });
+
+    if (data.savedDoctors.some((doctor) => doctor.id === doctorId)) {
+      return true;
+    }
+
+    skip += limit;
+    if (
+      data.savedDoctors.length === 0 ||
+      skip >= data.pagination.total
+    ) {
+      return false;
+    }
+  }
+}
+
 export type AppointmentStatus =
   | "pending"
   | "confirmed"
