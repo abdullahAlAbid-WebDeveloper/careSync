@@ -2,6 +2,7 @@ import { Types, type PipelineStage } from "mongoose";
 import { AppError } from "../../utils/AppError.js";
 import { escapeRegex } from "../../utils/regex.js";
 import { DepartmentModel } from "../departments/department.model.js";
+import { UserModel } from "../users/user.model.js";
 import {
   DoctorProfileModel,
   type DoctorProfileDocument,
@@ -74,15 +75,10 @@ export async function createDoctorProfile(
   userId: string,
   input: CreateDoctorProfileInput,
 ): Promise<DoctorProfileDto> {
-  // departmentId is optional - if provided, validate it exists; if not, allow creation
-  const departmentId = input.departmentId;
+  const department = await DepartmentModel.findById(input.departmentId).lean();
 
-  if (departmentId) {
-    const department = await DepartmentModel.findById(departmentId).lean();
-
-    if (!department) {
-      throw new AppError("Department not found", 404);
-    }
+  if (!department) {
+    throw new AppError("Department not found", 404);
   }
 
   const existing = await DoctorProfileModel.exists({ userId });
@@ -127,6 +123,7 @@ export async function updateMyDoctorProfile(
       input.licenseDocument !== profile.licenseDocument) ||
     (input.registrationNumber !== undefined &&
       input.registrationNumber !== profile.registrationNumber);
+  const isResubmission = profile.verificationStatus === "rejected";
 
   if (input.specialty !== undefined) profile.specialty = input.specialty;
   if (input.clinic !== undefined) profile.clinic = input.clinic;
@@ -141,7 +138,7 @@ export async function updateMyDoctorProfile(
   if (input.experience !== undefined) profile.experience = input.experience;
   if (input.bio !== undefined) profile.bio = input.bio;
 
-  if (licenseChanged) {
+  if (licenseChanged || isResubmission) {
     profile.verificationStatus = "pending";
     profile.rejectionReason = undefined;
   }
@@ -224,6 +221,49 @@ const doctorSortStages: Record<
   experience_desc: { experience: -1, _id: 1 },
   name_asc: { "user.name": 1, _id: 1 },
 };
+
+export async function getPublicDoctorById(
+  doctorId: string,
+): Promise<PublicDoctorDto> {
+  const profile = await DoctorProfileModel.findOne({
+    _id: doctorId,
+    verificationStatus: "approved",
+  }).lean();
+
+  if (!profile) {
+    throw new AppError("Doctor not found", 404);
+  }
+
+  const user = await UserModel.findOne({
+    _id: profile.userId,
+    role: "doctor",
+    status: "active",
+  }).lean();
+
+  if (!user) {
+    throw new AppError("Doctor not found", 404);
+  }
+
+  const department = await DepartmentModel.findById(profile.departmentId)
+    .select("name")
+    .lean();
+
+  return {
+    id: profile._id.toString(),
+    name: user.name,
+    image: user.image ?? null,
+    specialty: profile.specialty,
+    clinic: profile.clinic,
+    location: profile.location,
+    fee: profile.fee,
+    experience: profile.experience,
+    bio: profile.bio ?? null,
+    rating: profile.rating,
+    department: department
+      ? { id: department._id.toString(), name: department.name }
+      : null,
+  };
+}
 
 export async function listPublicDoctors(query: ListDoctorsQuery): Promise<{
   doctors: PublicDoctorDto[];

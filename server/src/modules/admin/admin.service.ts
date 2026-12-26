@@ -1,13 +1,17 @@
 import { Types, type PipelineStage } from "mongoose";
 import type { Role, UserStatus } from "../../types/auth.js";
 import { AppError } from "../../utils/AppError.js";
+import { escapeRegex } from "../../utils/regex.js";
 import {
   DoctorProfileModel,
   type DoctorProfileDocument,
 } from "../doctors/doctor.model.js";
 import { serializeDoctorProfile } from "../doctors/doctor.service.js";
 import { UserModel, type UserDocument } from "../users/user.model.js";
-import type { ListApplicationsQuery } from "./admin.validation.js";
+import type {
+  ListApplicationsQuery,
+  ListUsersQuery,
+} from "./admin.validation.js";
 
 interface AdminApplicationRow {
   _id: Types.ObjectId;
@@ -226,6 +230,44 @@ export async function rejectDoctorApplication(id: string, reason: string) {
   );
 }
 
+export async function listUsers(query: ListUsersQuery): Promise<{
+  users: AdminUserDto[];
+  pagination: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    skip: number;
+  };
+}> {
+  const filter: Record<string, unknown> = {};
+
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), "i");
+    filter.$or = [{ name: pattern }, { email: pattern }];
+  }
+
+  const [rows, total] = await Promise.all([
+    UserModel.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(query.skip)
+      .limit(query.limit)
+      .lean<(UserDocument & { _id: Types.ObjectId })[]>(),
+    UserModel.countDocuments(filter),
+  ]);
+
+  return {
+    users: rows.map(serializeAdminUser),
+    pagination: {
+      total,
+      page: Math.floor(query.skip / query.limit) + 1,
+      limit: query.limit,
+      totalPages: Math.ceil(total / query.limit),
+      skip: query.skip,
+    },
+  };
+}
+
 async function findUserOrThrow(userId: string) {
   const user = await UserModel.findById(userId);
 
@@ -239,14 +281,14 @@ async function findUserOrThrow(userId: string) {
 export async function changeUserRole(
   userId: string,
   role: Role,
-  currentUserRole: Role,
+  currentUserId: string,
 ): Promise<AdminUserDto> {
   const user = await findUserOrThrow(userId);
 
-  // Prevent admin from demoting themselves
-  if (user.role === "admin" && currentUserRole === "admin") {
+  // Prevent an admin from demoting themselves
+  if (userId === currentUserId && role !== "admin") {
     throw new AppError(
-      "Admin cannot demote themselves. Transfer admin ownership first.",
+      "Admin cannot demote themselves. Ask another admin to change your role.",
       400,
     );
   }

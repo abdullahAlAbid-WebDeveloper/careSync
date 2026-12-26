@@ -13,7 +13,14 @@ const doctorProfileFields = {
   bio: z.string().trim().max(2000).optional(),
 };
 
-export const createDoctorProfileSchema = z.object(doctorProfileFields);
+export const createDoctorProfileSchema = z.object({
+  ...doctorProfileFields,
+  departmentId: objectIdSchema,
+});
+
+export const doctorIdParamSchema = z.object({
+  doctorId: objectIdSchema,
+});
 
 export const updateDoctorProfileSchema = z
   .object(doctorProfileFields)

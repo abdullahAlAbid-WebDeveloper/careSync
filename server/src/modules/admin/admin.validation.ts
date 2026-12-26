@@ -9,6 +9,12 @@ export const listApplicationsQuerySchema = z.object({
   limit: queryInteger({ defaultValue: 20, min: 1, max: 100 }),
 });
 
+export const listUsersQuerySchema = z.object({
+  search: z.string().trim().min(1).max(150).optional(),
+  skip: queryInteger({ defaultValue: 0, min: 0 }),
+  limit: queryInteger({ defaultValue: 20, min: 1, max: 100 }),
+});
+
 export const rejectApplicationSchema = z.object({
   reason: z.string().trim().min(3, "Reason is required").max(500),
 });
@@ -24,3 +30,4 @@ export const adminDoctorIdParamSchema = z.object({
 export type ListApplicationsQuery = z.infer<
   typeof listApplicationsQuerySchema
 >;
+export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;

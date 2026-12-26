@@ -6,6 +6,7 @@ import {
   changeUserRole,
   getApplicationDocuments,
   listApplications,
+  listUsers,
   reactivateUser,
   rejectDoctorApplication,
   suspendUser,
@@ -14,6 +15,7 @@ import {
   adminDoctorIdParamSchema,
   changeUserRoleSchema,
   listApplicationsQuerySchema,
+  listUsersQuerySchema,
   rejectApplicationSchema,
 } from "./admin.validation.js";
 
@@ -74,17 +76,30 @@ export const rejectApplication = async (
   });
 };
 
+export const getUsers = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const query = listUsersQuerySchema.parse(req.query);
+  const data = await listUsers(query);
+
+  res.status(200).json({
+    success: true,
+    data,
+    message: "Users retrieved",
+  });
+};
+
 export const updateUserRole = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const { id } = idParamSchema.parse(req.params);
   const { role } = changeUserRoleSchema.parse(req.body);
-  const currentUserRole = req.user?.role;
-  if (!currentUserRole) {
+  if (!req.user) {
     throw new AppError("Authentication required", 401);
   }
-  const user = await changeUserRole(id, role, currentUserRole);
+  const user = await changeUserRole(id, role, req.user.id);
 
   res.status(200).json({
     success: true,

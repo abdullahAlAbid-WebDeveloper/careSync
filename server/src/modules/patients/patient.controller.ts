@@ -4,6 +4,8 @@ import {
   getPatientAppointments,
   getPatientPayments,
   getSavedDoctors,
+  getPatientProfile,
+  updatePatientProfile,
 } from "./patient.service.js";
 import { patientListQuerySchema } from "./patient.validation.js";
 
@@ -53,5 +55,47 @@ export const getSavedDoctorsHandler = async (
     success: true,
     data,
     message: "Saved doctors retrieved",
+  });
+};
+
+export const getPatientProfileHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const data = await getPatientProfile(requireUserId(req));
+
+  if (!data.success) {
+    res.status(400).json({
+      success: false,
+      message: data.message || "Failed to retrieve profile",
+    });
+    return;
+  }
+
+  res.status(200).json({
+    success: true,
+    data: data.data,
+    message: "Patient profile retrieved",
+  });
+};
+
+export const updatePatientProfileHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const data = await updatePatientProfile(requireUserId(req), req.body);
+
+  if (!data.success) {
+    res.status(400).json({
+      success: false,
+      message: data.message || "Failed to update profile",
+    });
+    return;
+  }
+
+  res.status(200).json({
+    success: true,
+    data: data.data,
+    message: "Patient profile updated",
   });
 };

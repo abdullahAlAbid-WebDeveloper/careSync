@@ -1,0 +1,58 @@
+# Doctor Patient Queue - Implementation Complete
+
+## Files Created/Modified
+
+### Backend
+
+1. **`backend/routes/queue.router.ts`** (NEW)
+   - Clean router with GET and PATCH endpoints
+   - GET /api/doctors/me/queue - Fetch today's patient queue
+   - PATCH /api/doctors/me/queue/:id - Update appointment status
+   - Status transition mapping preserved:
+     - in_progress → confirmed
+     - no_show → confirmed
+     - completed → in_progress
+
+2. **`server/src/routes/index.ts`** (MODIFIED)
+   - Added: `import queueRouter from "../routes/queue.router.js";`
+   - Added: `apiRouter.use("/queue", queueRouter);`
+   - Queue routes now available at `/api/queue`
+
+### Frontend
+
+3. **`client/src/app/dashboard/patient/PatientQueuePage.tsx`** (NEW)
+   - Simplified PatientQueuePage component
+   - Auto-refresh every 30 seconds
+   - All status displays and update buttons
+   - Clean JSX with reduced nesting
+
+4. **`client/src/app/dashboard/patient/patient-dashboard.tsx`** (MODIFIED)
+   - Added import: `import { PatientQueuePage } from "@/app/dashboard/patient/PatientQueuePage";`
+   - Added `<PatientQueuePage />` render in dashboard layout
+
+## API Endpoints
+
+All routes require doctor authentication via `approvedDoctor` middleware:
+
+- `GET /api/queue` - Fetch patient queue (maps to `/api/doctors/me/queue`)
+- `PATCH /api/queue/:id` - Update appointment status
+
+## Features Preserved
+
+✅ Auto-refresh every 30 seconds
+✅ Current patient (in_progress status) display
+✅ Next patient (first confirmed) display
+✅ Waiting list with numbered items
+✅ Finished patients section (completed/no_show)
+✅ Status update buttons with loading state
+✅ Error handling and user feedback
+✅ Dhaka timezone for date filtering
+
+## Usage
+
+Doctors can access their patient queue at:
+```
+/dashboard/patient
+```
+
+The queue shows today's appointments in Dhaka time, sorted by start time, with full status management capabilities.

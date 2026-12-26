@@ -204,6 +204,13 @@ export async function createSlot(
 
 export async function listMySlots(userId: string): Promise<SlotDto[]> {
   const profile = await getDoctorProfile(userId);
+
+  // If doctor is not approved, return empty slots
+  // This prevents pending/rejected/suspended doctors from viewing/managing slots
+  if (profile.verificationStatus !== "approved") {
+    return [];
+  }
+
   const slots = await SlotModel.find({ doctorId: profile._id })
     .sort({ startAt: 1 })
     .lean<SlotRecord[]>();

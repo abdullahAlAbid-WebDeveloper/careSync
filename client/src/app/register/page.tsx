@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -23,6 +23,12 @@ import { GoogleSignInButton } from "@/components/auth/google-signin-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  createMyDoctorProfile,
+  fetchDepartmentsPublic,
+  getApiErrorMessage,
+  type DepartmentOption,
+} from "@/lib/api-client";
 import { authClient, signUp } from "@/lib/auth-client";
 import { registerSchema, type RegisterInput } from "@/lib/validations";
 
@@ -65,17 +71,18 @@ const REGISTER_BULLETS = [
 ];
 
 const DOCTOR_FIELDS: {
-  name: string;
+  name:
+    | "specialty"
+    | "clinic"
+    | "location"
+    | "fee"
+    | "registrationNumber"
+    | "licenseDocument"
+    | "experience";
   label: string;
   placeholder: string;
   type?: string;
 }[] = [
-  {
-    name: "department",
-    label: "Department",
-    placeholder: "e.g. Cardiology",
-    type: "text",
-  },
   {
     name: "specialty",
     label: "Specialty",
@@ -120,23 +127,17 @@ const DOCTOR_FIELDS: {
   },
 ];
 
-type DoctorProfileInput = {
-  department?: string;
-  specialty?: string;
-  clinic?: string;
-  location?: string;
-  fee?: string | number;
-  registrationNumber?: string;
-  licenseDocument?: string;
-  experience?: string | number;
-};
-
 export default function RegisterPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [selectedRole, setSelectedRole] = useState<"patient" | "doctor">(
     "patient",
+  );
+  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
+  const [departmentsLoading, setDepartmentsLoading] = useState(false);
+  const [departmentsError, setDepartmentsError] = useState<string | null>(
+    null,
   );
 
   const form = useForm<RegisterInput>({
@@ -150,8 +151,41 @@ export default function RegisterPage() {
       confirmPassword: "",
       role: "patient",
       image: "",
+      departmentId: "",
+      specialty: "",
+      clinic: "",
+      location: "",
+      fee: "",
+      registrationNumber: "",
+      licenseDocument: "",
+      experience: "",
     },
   });
+
+  useEffect(() => {
+    if (selectedRole !== "doctor" || departments.length > 0) return;
+
+    let cancelled = false;
+
+    fetchDepartmentsPublic()
+      .then((list) => {
+        if (cancelled) return;
+        setDepartments(list);
+      })
+      .catch((caughtError: unknown) => {
+        if (cancelled) return;
+        setDepartmentsError(
+          getApiErrorMessage(caughtError, "Failed to load departments."),
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setDepartmentsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRole, departments.length]);
 
   async function onSubmit(values: RegisterInput) {
     setIsLoading(true);
@@ -181,42 +215,38 @@ export default function RegisterPage() {
         return;
       }
 
-      toast.success("Account created successfully! You are now signed in.");
-
-      // If user registered as doctor, create doctor profile
       if (values.role === "doctor") {
         try {
-          const doctorValues = values as RegisterInput & DoctorProfileInput;
-          const apiUrl =
-            process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-          await fetch(`${apiUrl}/api/doctors/me`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              department: doctorValues.department || "",
-              specialty: doctorValues.specialty || "",
-              clinic: doctorValues.clinic || "",
-              location: doctorValues.location || "",
-              fee: doctorValues.fee || 0,
-              registrationNumber: doctorValues.registrationNumber || "",
-              licenseDocument: doctorValues.licenseDocument || "",
-              experience: doctorValues.experience || 0,
-            }),
+          await createMyDoctorProfile({
+            departmentId: values.departmentId,
+            specialty: values.specialty?.trim() ?? "",
+            clinic: values.clinic?.trim() ?? "",
+            location: values.location?.trim() ?? "",
+            fee: Number(values.fee),
+            registrationNumber: values.registrationNumber?.trim() ?? "",
+            licenseDocument: values.licenseDocument?.trim() ?? "",
+            experience: Number(values.experience),
+            bio: values.bio?.trim() || undefined,
           });
-          toast.info(
-            "Doctor profile created. You can complete it in your dashboard.",
+          toast.success(
+            "Account created. Your doctor profile is pending admin approval.",
           );
         } catch (error) {
           console.error("Failed to create doctor profile:", error);
           toast.warning(
-            "Account created, but doctor profile could not be initialized. Complete it in your dashboard.",
+            getApiErrorMessage(
+              error,
+              "Account created, but your doctor profile could not be saved. Complete it in your dashboard.",
+            ),
           );
         }
+
+        router.push("/dashboard/doctor");
+      } else {
+        toast.success("Account created successfully! You are now signed in.");
+        router.push("/");
       }
 
-      router.push("/");
       router.refresh();
     } catch {
       toast.error("An unexpected error occurred. Please try again.");
@@ -352,6 +382,10 @@ export default function RegisterPage() {
                   aria-pressed={isSelected}
                   onClick={() => {
                     setSelectedRole(option.value);
+                    if (option.value === "doctor") {
+                      setDepartmentsLoading(true);
+                      setDepartmentsError(null);
+                    }
                     form.setValue("role", option.value, {
                       shouldValidate: true,
                     });
@@ -453,36 +487,70 @@ export default function RegisterPage() {
         </p>
 
         <div className="space-y-1.5">
-          {selectedRole === "doctor" &&
-            DOCTOR_FIELDS.map((field) => {
-              const fieldError = (
-                form.formState.errors as Record<
-                  string,
-                  { message?: string } | undefined
-                >
-              )[field.name];
+          {selectedRole === "doctor" && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="register-departmentId">Department</Label>
+                {departmentsLoading ? (
+                  <p className="text-sm text-slate-500">
+                    Loading departments...
+                  </p>
+                ) : departmentsError ? (
+                  <p className="text-sm text-red-600">{departmentsError}</p>
+                ) : departments.length === 0 ? (
+                  <p className="text-sm text-amber-700">
+                    No departments are available yet. Ask an admin to create
+                    one, then complete your profile in the dashboard.
+                  </p>
+                ) : (
+                  <select
+                    id="register-departmentId"
+                    className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    {...form.register("departmentId")}
+                    aria-invalid={!!form.formState.errors.departmentId}
+                    defaultValue=""
+                  >
+                    <option value="">Select a department</option>
+                    {departments.map((department) => (
+                      <option key={department.id} value={department.id}>
+                        {department.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {form.formState.errors.departmentId && (
+                  <p className="text-xs font-medium text-red-600">
+                    {form.formState.errors.departmentId.message}
+                  </p>
+                )}
+              </div>
 
-              return (
-                <div key={field.name} className="space-y-1.5">
-                  <Label htmlFor={`register-${field.name}`}>
-                    {field.label}
-                  </Label>
-                  <Input
-                    id={`register-${field.name}`}
-                    type={field.type || "text"}
-                    placeholder={field.placeholder}
-                    className="h-11 rounded-xl"
-                    {...form.register(field.name as never)}
-                    aria-invalid={!!fieldError}
-                  />
-                  {fieldError?.message && (
-                    <p className="text-xs font-medium text-red-600">
-                      {fieldError.message}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+              {DOCTOR_FIELDS.map((field) => {
+                const fieldError = form.formState.errors[field.name];
+
+                return (
+                  <div key={field.name} className="space-y-1.5">
+                    <Label htmlFor={`register-${field.name}`}>
+                      {field.label}
+                    </Label>
+                    <Input
+                      id={`register-${field.name}`}
+                      type={field.type || "text"}
+                      placeholder={field.placeholder}
+                      className="h-11 rounded-xl"
+                      {...form.register(field.name)}
+                      aria-invalid={!!fieldError}
+                    />
+                    {fieldError?.message && (
+                      <p className="text-xs font-medium text-red-600">
+                        {fieldError.message}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          )}
 
           <Label htmlFor="register-image">
             Profile image URL{" "}

@@ -9,9 +9,8 @@ import ProfileForm from "@/components/profile/profile-form";
 import { Button } from "@/components/ui/button";
 import {
   apiFetch,
-  fetchMyProfile,
   getApiErrorMessage,
-  updateMyProfile,
+  updatePatientProfileInput,
   type UserProfile,
 } from "@/lib/api-client";
 import { API_ROUTES } from "@/lib/api-routes";
@@ -24,7 +23,7 @@ interface Appointment {
   startAt: string;
   endAt: string;
   mode: "online" | "in-person";
-  status: "open" | "held" | "booked";
+  status: "pending" | "confirmed" | "in-progress" | "completed" | "cancelled";
   fee: number;
 }
 
@@ -73,23 +72,30 @@ function formatDate(value: string): string {
 async function fetchDashboardData(): Promise<DashboardData> {
   const [appointmentsData, paymentsData, savedDoctorsData, profile] =
     await Promise.all([
-      apiFetch<{ appointments?: Appointment[] } | undefined>(
+      apiFetch<{ appointments?: Appointment[] }>(
         `${API_ROUTES.patient.base}/appointments`,
       ),
-      apiFetch<{ payments?: PaymentReceipt[] } | undefined>(
+      apiFetch<{ payments?: PaymentReceipt[] }>(
         `${API_ROUTES.patient.base}/payments`,
       ),
-      apiFetch<{ savedDoctors?: SavedDoctor[] } | undefined>(
+      apiFetch<{ savedDoctors?: SavedDoctor[] }>(
         `${API_ROUTES.patient.base}/saved-doctors`,
       ),
-      fetchMyProfile(),
+      apiFetch<Partial<UserProfile> | undefined>(
+        `${API_ROUTES.patient.base}/profile`,
+      ),
     ]);
 
   return {
     appointments: appointmentsData?.appointments ?? [],
     payments: paymentsData?.payments ?? [],
     savedDoctors: savedDoctorsData?.savedDoctors ?? [],
-    profile,
+    profile: {
+      name: profile?.name ?? "",
+      email: profile?.email ?? "",
+      phone: profile?.phone ?? "",
+      bio: profile?.bio ?? "",
+    },
   };
 }
 
@@ -166,13 +172,19 @@ export default function PatientDashboard() {
     setSaving(true);
 
     try {
-      const updated = await updateMyProfile({
+      const updated = await updatePatientProfileInput({
         name,
         phone: profile.phone.trim(),
         bio: profile.bio.trim(),
       });
-      setProfile(updated);
-      setSavedProfile(updated);
+      const normalizedProfile: UserProfile = {
+        name: updated.name ?? name,
+        email: updated.email ?? savedProfile.email,
+        phone: updated.phone ?? profile.phone.trim(),
+        bio: updated.bio ?? profile.bio.trim(),
+      };
+      setProfile(normalizedProfile);
+      setSavedProfile(normalizedProfile);
       setEditing(false);
       toast.success("Profile updated successfully");
       void refetch();
@@ -240,22 +252,39 @@ export default function PatientDashboard() {
 
       {/* Appointments Section */}
       <section className="mb-6" aria-labelledby="appointments-heading">
-        <h3
-          id="appointments-heading"
-          className="mb-2 text-sm font-medium text-slate-500"
-        >
-          Appointments
-        </h3>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h3
+            id="appointments-heading"
+            className="text-sm font-medium text-slate-500"
+          >
+            Appointments
+          </h3>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/#doctors"
+              className="text-xs font-medium text-teal-600 hover:text-teal-700 hover:underline"
+            >
+              Book appointment
+            </Link>
+            <Link
+              href="/dashboard/patient/appointments"
+              className="text-xs font-medium text-teal-600 hover:text-teal-700 hover:underline"
+            >
+              View all
+            </Link>
+          </div>
+        </div>
         <div className="space-y-2">
           {appointments.map((appointment) => (
             <div
               key={appointment.id}
               className={`rounded-md border p-3 ${
-                appointment.status === "open"
+                appointment.status === "confirmed" ||
+                appointment.status === "completed"
                   ? "border-teal-200 bg-teal-50"
-                  : appointment.status === "held"
-                    ? "border-orange-200 bg-orange-50"
-                    : "border-slate-200 bg-white"
+                  : appointment.status === "cancelled"
+                    ? "border-red-200 bg-red-50"
+                    : "border-orange-200 bg-orange-50"
               }`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -270,28 +299,19 @@ export default function PatientDashboard() {
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                 {appointment.status} · {formatDate(appointment.startAt)}
               </p>
-
-              {appointment.status === "open" && (
-                <div className="mt-2 flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled
-                    title="Online cancellation is not available yet"
-                    className="text-slate-400"
-                  >
-                    Cancel
-                  </Button>
-                  <span className="text-xs text-slate-400">
-                    Online cancellation isn&apos;t available yet.
-                  </span>
-                </div>
-              )}
             </div>
           ))}
           {appointments.length === 0 && (
-            <p className="text-sm text-slate-400">No appointments found.</p>
+            <p className="text-sm text-slate-400">
+              No appointments yet.{" "}
+              <Link
+                href="/#doctors"
+                className="text-teal-600 underline hover:text-teal-700"
+              >
+                Find a doctor
+              </Link>{" "}
+              to book your first visit.
+            </p>
           )}
         </div>
       </section>

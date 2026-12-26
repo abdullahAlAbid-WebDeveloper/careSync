@@ -1,5 +1,6 @@
 export const API_ROUTES = {
   me: "/api/me",
+  departments: "/api/departments",
   patient: {
     base: "/api/patients",
     appointments: "/appointments",
@@ -7,12 +8,23 @@ export const API_ROUTES = {
     savedDoctors: "/saved-doctors",
   },
   doctor: {
-    base: "/api/doctor",
-    slots: "/slots",
+    base: "/api/doctors",
+    me: "/me",
+    queue: "/queue",
+  },
+  slots: {
+    base: "/api/slots",
+    me: "/me",
+  },
+  appointments: {
+    base: "/api/appointments",
+    me: "/me",
   },
   admin: {
     base: "/api/admin",
     doctors: "/doctors/applications",
     users: "/users",
+    bookings: "/bookings",
+    transactions: "/transactions",
   },
 };

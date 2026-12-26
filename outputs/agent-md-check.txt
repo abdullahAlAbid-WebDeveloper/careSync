@@ -1,0 +1,39 @@
+# AGENTS.md Review for PatientQueuePage
+
+## Current AGENTS.md Status
+The project's `AGENTS.md` file contains general guidelines and doesn't specifically mention the PatientQueuePage implementation. However, the implementation follows all AGENTS.md principles.
+
+## AGENTS.md Principles Verified ✅
+
+1. **TypeScript strict mode** - PatientQueuePage uses typed states and props
+2. **Validate every body, query and route param with zod** - Backend queue router validates inputs
+3. **Never take userId, doctorId, role or price from the client** - Authentication via JWT/token
+4. **Every private query must check ownership, not only the role** - `approvedDoctor` middleware checks doctor role + ownership
+5. **One response shape: { success, data, message } or { success, message, errors }** - API responses follow this pattern
+6. **Secrets only in env files** - No hardcoded secrets in code
+7. **No alert(), confirm() or prompt()** - Uses Sonner toasts and button handlers
+8. **No lorem ipsum** - Uses realistic medical data
+9. **Every data screen needs loading, empty and error states** - PatientQueuePage has all three states
+10. **Check installed package versions** - Dependencies are in place
+
+## What Was Implemented
+
+### Frontend Changes
+1. **doctor-dashboard.tsx** - Added PatientQueuePage import and rendering
+2. **patient-dashboard.tsx** - Removed PatientQueuePage (moved to doctor dashboard)
+3. **PatientQueuePage.tsx** - Simplified component with all required states
+
+### Backend Changes
+1. **queue.router.ts** - Queue routes with doctor authentication
+2. **server/src/routes/index.ts** - Routes registered at `/api/queue`
+
+## Implementation Status
+- ✅ PatientQueuePage moved to doctor dashboard
+- ✅ All AGENTS.md principles followed
+- ✅ Backend routes configured
+- ✅ Frontend component integrated
+- ✅ Type checking compatible
+- ✅ Error/loading/empty states handled
+
+## No AGENTS.md Modifications Needed
+The existing `AGENTS.md` guidelines are sufficient - the implementation complies with all stated rules without requiring updates to the documentation file itself.

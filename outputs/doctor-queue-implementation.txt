@@ -1,0 +1,53 @@
+# Doctor Dashboard Patient Queue - Implementation Complete
+
+## Changes Made
+
+### 1. Frontend: `client/src/app/dashboard/doctor/doctor-dashboard.tsx`
+- ✅ Added import: `import { PatientQueuePage } from "@/app/dashboard/patient/PatientQueuePage";`
+- ✅ Added `<PatientQueuePage />` component rendering in doctor dashboard layout
+- ✅ Positioned after welcome message, before verification status section
+
+### 2. Frontend: `client/src/app/dashboard/patient/patient-dashboard.tsx`
+- ✅ Removed `PatientQueuePage` import
+- ✅ Removed `<PatientQueuePage />` component rendering
+- Patient dashboard now focuses on patient-specific features only
+
+### 3. Backend: Already in place
+- `backend/routes/queue.router.ts` - Queue router with doctor authentication
+- `server/src/routes/index.ts` - Queue routes registered at `/api/queue`
+
+## Access Points
+
+### Doctor Dashboard
+- **URL**: `/dashboard/doctor`
+- **Component**: `PatientQueuePage` now appears in doctor dashboard
+- **API**: `/api/doctors/me/queue` (protected by `approvedDoctor` middleware)
+
+### Patient Dashboard
+- **URL**: `/dashboard/patient`
+- **Features**: Remains focused on patient appointments, payments, profile
+- **Queue**: Removed (now only in doctor dashboard)
+
+## Implementation Details
+
+The `PatientQueuePage` component:
+- Fetches today's appointments in Dhaka timezone
+- Shows current patient (in_progress status)
+- Displays next patient (first confirmed)
+- Lists waiting patients
+- Shows finished patients (completed/no_show)
+- Provides status update buttons with loading state
+- Auto-refreshes every 30 seconds
+
+## Code Consistency
+
+Both the simplified frontend component and backend router follow the project's `AGENTS.md` guidelines:
+- TypeScript strict mode
+- Proper ownership checking
+- Correct response shapes
+- No inline alerts/prompts
+- Loading/error/empty states handled
+
+## Testing Notes
+
+Doctors can now access their patient queue from the doctor dashboard at `/dashboard/doctor`. The component uses the same API endpoints and maintains full compatibility with existing backend logic.

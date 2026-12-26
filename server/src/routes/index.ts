@@ -1,5 +1,6 @@
 import { Router } from "express";
 import adminRouter from "../modules/admin/admin.route.js";
+import appointmentRouter from "../modules/appointments/appointment.route.js";
 import departmentRouter from "../modules/departments/department.route.js";
 import doctorRouter from "../modules/doctors/doctor.route.js";
 import patientRouter from "../modules/patients/patient.route.js";
@@ -10,8 +11,10 @@ import userRouter from "../modules/users/user.route.js";
 const apiRouter = Router();
 
 apiRouter.use("/me", userRouter);
+apiRouter.use("/appointments", appointmentRouter);
 apiRouter.use("/departments", departmentRouter);
 apiRouter.use("/doctors", doctorRouter);
+apiRouter.use("/queue", queueRouter);
 apiRouter.use("/admin", adminRouter);
 apiRouter.use("/patients", patientRouter);
 apiRouter.use("/support-tickets", supportTicketRouter);

@@ -549,6 +549,31 @@ describe("Admin user moderation", () => {
       .set("Authorization", await authHeader(admin));
     expect(unknownUser.status).toBe(404);
   });
+
+  it("blocks an admin from demoting themselves but allows changing another admin", async () => {
+    const admin = await createUser("admin", "CareSync Admin");
+    const secondAdmin = await createUser("admin", "Second Admin");
+
+    const selfDemotion = await request(app)
+      .patch(`/api/admin/users/${admin.id}/role`)
+      .set("Authorization", await authHeader(admin))
+      .send({ role: "patient" });
+
+    expect(selfDemotion.status).toBe(400);
+    expect(selfDemotion.body).toMatchObject({
+      success: false,
+      message:
+        "Admin cannot demote themselves. Ask another admin to change your role.",
+    });
+
+    const otherAdminChange = await request(app)
+      .patch(`/api/admin/users/${secondAdmin.id}/role`)
+      .set("Authorization", await authHeader(admin))
+      .send({ role: "patient" });
+
+    expect(otherAdminChange.status).toBe(200);
+    expect(otherAdminChange.body.data.role).toBe("patient");
+  });
 });
 
 describe("Support tickets", () => {

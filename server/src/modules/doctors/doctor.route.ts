@@ -1,17 +1,22 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../auth/auth.middleware.js";
+import {
+  getDoctorQueueHandler,
+  updateDoctorQueueEntryHandler,
+} from "../appointments/appointment.controller.js";
 import { getDoctorSlotsHandler } from "../slots/slot.controller.js";
 import {
   createMyProfile,
+  getDoctorById,
   getDoctors,
   getMyProfile,
   updateMyProfile,
 } from "./doctor.controller.js";
+import prescriptionsRouter from "../prescriptions/prescription.route.js";
 
 const doctorRouter = Router();
 
 doctorRouter.get("/", getDoctors);
-doctorRouter.get("/:doctorId/slots", getDoctorSlotsHandler);
 
 doctorRouter.get(
   "/me",
@@ -31,5 +36,20 @@ doctorRouter.patch(
   requireRole("doctor"),
   updateMyProfile,
 );
+doctorRouter.get(
+  "/me/queue",
+  requireAuth,
+  requireRole("doctor"),
+  getDoctorQueueHandler,
+);
+doctorRouter.patch(
+  "/me/queue/:id",
+  requireAuth,
+  requireRole("doctor"),
+  updateDoctorQueueEntryHandler,
+);
+doctorRouter.get("/:doctorId/slots", getDoctorSlotsHandler);
+doctorRouter.get("/:doctorId", getDoctorById);
+doctorRouter.use("/me/prescriptions", prescriptionsRouter);
 
 export default doctorRouter;

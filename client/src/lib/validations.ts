@@ -24,14 +24,111 @@ export const registerSchema = z
     confirmPassword: z.string().min(1, "Please confirm your password"),
     role: roleSchema,
     image: z.string().url("Invalid image URL").optional().or(z.literal("")),
+    departmentId: z.string().trim().optional(),
+    specialty: z.string().trim().max(100).optional(),
+    clinic: z.string().trim().max(150).optional(),
+    location: z.string().trim().max(150).optional(),
+    fee: z.string().trim().optional(),
+    registrationNumber: z.string().trim().max(100).optional(),
+    licenseDocument: z.string().trim().max(1000).optional(),
+    experience: z.string().trim().optional(),
   })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
-  })
-  .refine((data) => !data.image || data.image.startsWith("http"), {
-    message: "Profile image must be a valid URL",
-    path: ["image"],
+  .superRefine((data, ctx) => {
+    if (data.password !== data.confirmPassword) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["confirmPassword"],
+        message: "Passwords do not match",
+      });
+    }
+
+    if (data.image && !data.image.startsWith("http")) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["image"],
+        message: "Profile image must be a valid URL",
+      });
+    }
+
+    if (data.role !== "doctor") return;
+
+    if (!data.departmentId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["departmentId"],
+        message: "Please select a department",
+      });
+    }
+    if (!data.specialty || data.specialty.length < 2) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["specialty"],
+        message: "Specialty must be at least 2 characters",
+      });
+    }
+    if (!data.clinic || data.clinic.length < 2) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["clinic"],
+        message: "Clinic name must be at least 2 characters",
+      });
+    }
+    if (!data.location || data.location.length < 2) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["location"],
+        message: "Location must be at least 2 characters",
+      });
+    }
+
+    const fee = Number(data.fee);
+    if (
+      data.fee === undefined ||
+      data.fee === "" ||
+      Number.isNaN(fee) ||
+      fee < 0 ||
+      fee > 1_000_000
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["fee"],
+        message: "Enter a valid consultation fee",
+      });
+    }
+
+    if (!data.registrationNumber || data.registrationNumber.length < 2) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["registrationNumber"],
+        message: "Registration number is required",
+      });
+    }
+
+    if (
+      !data.licenseDocument ||
+      !/^https?:\/\//i.test(data.licenseDocument)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["licenseDocument"],
+        message: "Enter a valid license document URL",
+      });
+    }
+
+    const experience = Number(data.experience);
+    if (
+      data.experience === undefined ||
+      data.experience === "" ||
+      !Number.isInteger(experience) ||
+      experience < 0 ||
+      experience > 70
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["experience"],
+        message: "Experience must be a whole number between 0 and 70",
+      });
+    }
   });
 
 export const loginSchema = z.object({

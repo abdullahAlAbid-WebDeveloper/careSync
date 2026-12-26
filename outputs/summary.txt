@@ -1,0 +1,40 @@
+# Doctor Patient Queue Code Simplification
+
+## Summary
+Both the frontend and backend code for the doctor's patient queue have been simplified while maintaining all original functionality.
+
+## Changes Made
+
+### Backend: `C:\projects\My course\Milestone10\assaignment10\backend\routes\queue.router.ts`
+- Created a clean, well-organized router file
+- Added clear comments explaining each route and helper function
+- Preserved all core functionality:
+  - `GET /api/doctors/me/queue` - Fetches today's appointments for the doctor in Dhaka timezone, sorted by start time, with patient names populated
+  - `PATCH /api/doctors/me/queue/:id` - Updates appointment status with valid transitions
+- Status transition mapping maintained:
+  - `in_progress` → `confirmed`
+  - `no_show` → `confirmed`
+  - `completed` → `in_progress`
+- Authentication middleware (`approvedDoctor`) preserved
+
+### Frontend: `C:\projects\My course\Milestone10\assaignment10\client\src\app\dashboard\patient\PatientQueuePage.tsx`
+- Simplified the component structure
+- Reduced type complexity while keeping the `Visit` type and API helper object
+- Kept all features:
+  - Auto-refresh every 30 seconds
+  - Current patient display (in_progress status)
+  - Next patient (first confirmed in queue)
+  - Waiting list with numbered items
+  - Finished patients section (completed/no_show)
+  - Status update buttons with loading state
+- Cleaner JSX with reduced nesting
+- Same error handling and user feedback mechanisms
+
+## Key Simplifications
+1. **Backend**: Better code organization with comments, consistent formatting
+2. **Frontend**: Reduced redundant type definitions, simpler conditional rendering, cleaner JSX structure
+3. Both files maintain 100% backward compatibility with existing API endpoints and data flows
+
+## Files Modified/Created
+- `backend/routes/queue.router.ts` - New simplified router file
+- `client/src/app/dashboard/patient/PatientQueuePage.tsx` - Simplified frontend component

@@ -3,11 +3,13 @@ import { AppError } from "../../utils/AppError.js";
 import {
   createDoctorProfile,
   getMyDoctorProfile,
+  getPublicDoctorById,
   listPublicDoctors,
   updateMyDoctorProfile,
 } from "./doctor.service.js";
 import {
   createDoctorProfileSchema,
+  doctorIdParamSchema,
   listDoctorsQuerySchema,
   updateDoctorProfileSchema,
 } from "./doctor.validation.js";
@@ -30,6 +32,20 @@ export const getDoctors = async (
     success: true,
     data,
     message: "Doctors retrieved",
+  });
+};
+
+export const getDoctorById = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { doctorId } = doctorIdParamSchema.parse(req.params);
+  const doctor = await getPublicDoctorById(doctorId);
+
+  res.status(200).json({
+    success: true,
+    data: doctor,
+    message: "Doctor retrieved",
   });
 };
 

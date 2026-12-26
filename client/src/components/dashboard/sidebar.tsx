@@ -37,10 +37,9 @@ const doctorItems: SidebarItem[] = [
 
 const adminItems: SidebarItem[] = [
   { href: "/dashboard/admin", label: "Overview", icon: Shield },
-  { href: "/dashboard/admin/overview", label: "Admin Overview", icon: Shield },
-  { href: "/dashboard/admin/doctors", label: "Doctor Applications", icon: Users },
+  { href: "/dashboard/admin/applications", label: "Doctor Applications", icon: Users },
   { href: "/dashboard/admin/users", label: "Users & Roles", icon: Users },
-  { href: "/dashboard/admin/departments", label: "Departments", icon: Users },
+  { href: "/dashboard/admin/department", label: "Departments", icon: Users },
   { href: "/dashboard/admin/bookings", label: "Bookings", icon: Calendar },
   { href: "/dashboard/admin/transactions", label: "Transactions", icon: FileText },
 ];

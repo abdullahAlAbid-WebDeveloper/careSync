@@ -67,7 +67,9 @@ export function Navbar() {
   const role = getUserRole(user);
   const dashboardLink = getDashboardLink(role);
   const secondAccountLink =
-    role === "doctor" ? "/dashboard/doctor/queue" : "/dashboard/patient/appointments";
+    role === "doctor"
+      ? "/dashboard/doctor/patient-queue"
+      : "/dashboard/patient/appointments";
   const secondAccountLabel =
     role === "doctor" ? "Schedule Queue" : "My Appointments";
 
