@@ -10,6 +10,12 @@ export const APPOINTMENT_STATUSES = [
 
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 
+export const ACTIVE_APPOINTMENT_STATUSES = [
+  "pending",
+  "confirmed",
+  "in-progress",
+] as const satisfies readonly AppointmentStatus[];
+
 export const ATTENDANCE_STATUSES = ["pending", "present", "absent"] as const;
 
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
@@ -85,6 +91,17 @@ const appointmentSchema = new Schema<AppointmentDocument>(
     collection: "appointments",
     timestamps: true,
     versionKey: false,
+  },
+);
+
+appointmentSchema.index(
+  { patientId: 1, doctorId: 1 },
+  {
+    name: "one_active_appointment_per_patient_doctor",
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: [...ACTIVE_APPOINTMENT_STATUSES] },
+    },
   },
 );
 

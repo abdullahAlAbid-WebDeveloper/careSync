@@ -83,7 +83,11 @@ export default function LoginPage() {
       description="Enter the email and password you used to create your CareSync account."
       bullets={LOGIN_BULLETS}
     >
-      <GoogleSignInButton label="Continue with Google" />
+      <GoogleSignInButton
+        label="Continue with Google"
+        onSuccess={() => toast.success("Google sign-in successful!")}
+        onError={(error) => toast.error(error.message || "Google sign-in failed")}
+      />
 
       <div className="my-5 flex items-center gap-3">
         <span className="h-px flex-1 bg-slate-200" />

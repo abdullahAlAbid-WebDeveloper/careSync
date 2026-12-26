@@ -50,6 +50,9 @@ function getInitials(name: string): string {
     .join("");
 }
 
+const ACTIVE_APPOINTMENT_CONFLICT_MESSAGE =
+  "You already have an active appointment with this doctor";
+
 export default function DoctorBooking({ doctorId }: { doctorId: string }) {
   const { data: session, isPending } = useSession();
   const user = session?.user;
@@ -72,6 +75,10 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
   const [booking, setBooking] = useState(false);
   const [bookedAppointment, setBookedAppointment] =
     useState<Appointment | null>(null);
+  const [bookingError, setBookingError] = useState<{
+    message: string;
+    alreadyBooked: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -183,6 +190,7 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
     }
 
     setBooking(true);
+    setBookingError(null);
 
     try {
       const appointment = await bookAppointment(
@@ -201,12 +209,20 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
         caughtError,
         "Failed to book this slot.",
       );
+      const alreadyBooked =
+        caughtError instanceof ApiError &&
+        caughtError.status === 409 &&
+        caughtError.message === ACTIVE_APPOINTMENT_CONFLICT_MESSAGE;
+
+      setBookingError({ message, alreadyBooked });
       toast.error(message);
 
       if (caughtError instanceof ApiError && caughtError.status === 409) {
-        setSlots((current) =>
-          current.filter((slot) => slot.id !== selectedSlotId),
-        );
+        if (!alreadyBooked) {
+          setSlots((current) =>
+            current.filter((slot) => slot.id !== selectedSlotId),
+          );
+        }
         setSelectedSlotId(null);
       }
     } finally {
@@ -419,6 +435,24 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
           <CalendarDays className="h-5 w-5 text-teal-600" aria-hidden="true" />
         </div>
 
+        {bookingError && (
+          <div
+            role="alert"
+            className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          >
+            <p className="font-semibold">Could not book this slot</p>
+            <p className="mt-1">{bookingError.message}</p>
+            {bookingError.alreadyBooked && (
+              <Link
+                href="/dashboard/patient/appointments"
+                className="mt-2 inline-block font-semibold underline"
+              >
+                View my appointments
+              </Link>
+            )}
+          </div>
+        )}
+
         {bookedAppointment && (
           <div
             role="status"
@@ -484,10 +518,11 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
                         type="button"
                         size="sm"
                         variant={isSelected ? "default" : "outline"}
-                        onClick={() =>
-                          setSelectedSlotId(isSelected ? null : slot.id)
-                        }
-                        disabled={booking}
+                        onClick={() => {
+                          setBookingError(null);
+                          setSelectedSlotId(isSelected ? null : slot.id);
+                        }}
+                        disabled={booking || bookingError?.alreadyBooked}
                       >
                         {isSelected ? "Selected" : "Select slot"}
                       </Button>

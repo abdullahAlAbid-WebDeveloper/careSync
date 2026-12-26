@@ -1,20 +1,40 @@
 "use client";
 
 import { toast } from "sonner";
+import { signIn } from "better-auth/react";
 
 interface GoogleSignInButtonProps {
   label: string;
+  onSuccess?: () => void;
+  onError?: (error: Error) => void;
 }
 
 /**
- * UI placeholder for Google sign-in.
- * TODO: connect this button to Google OAuth later.
+ * Google sign-in button that triggers the Google OAuth flow via Better Auth.
+ * Handles both sign-in and sign-up scenarios.
  */
-export function GoogleSignInButton({ label }: GoogleSignInButtonProps) {
+export function GoogleSignInButton({
+  label,
+  onSuccess,
+  onError,
+}: GoogleSignInButtonProps) {
+  const handleClick = async () => {
+    try {
+      await signIn({ provider: "google" });
+      onSuccess?.();
+    } catch (error: any) {
+      console.error("Google sign-in error:", error);
+      onError?.(error instanceof Error ? error : new Error(error.message || "Google sign-in failed"));
+      toast.error(
+        error?.message || "Google sign-in failed. Please try again.",
+      );
+    }
+  };
+
   return (
     <button
       type="button"
-      onClick={() => toast.info("Google sign-in will be connected soon.")}
+      onClick={handleClick}
       className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50"
     >
       {/* Google "G" logo */}

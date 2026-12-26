@@ -49,6 +49,9 @@ const slotSchema = new Schema<SlotDocument>(
   },
 );
 
-slotSchema.index({ doctorId: 1, startAt: 1 });
+slotSchema.index(
+  { doctorId: 1, startAt: 1 },
+  { unique: true }
+);
 
 export const SlotModel = model<SlotDocument>("Slot", slotSchema);

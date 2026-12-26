@@ -9,6 +9,7 @@ import {
 import { SlotModel, type SlotDocument } from "../slots/slot.model.js";
 import { UserModel } from "../users/user.model.js";
 import {
+  ACTIVE_APPOINTMENT_STATUSES,
   AppointmentModel,
   type AppointmentDocument,
   type AppointmentStatus,
@@ -147,10 +148,33 @@ export function serializeAppointment(
   };
 }
 
+const ACTIVE_APPOINTMENT_CONFLICT_MESSAGE =
+  "You already have an active appointment with this doctor";
+
 async function releaseSlot(slotId: Types.ObjectId): Promise<void> {
   await SlotModel.updateOne(
     { _id: slotId, status: "booked" },
     { $set: { status: "open", holdExpiresAt: null } },
+  );
+}
+
+function isActiveAppointmentDuplicate(error: unknown): boolean {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("code" in error) ||
+    (error as { code?: unknown }).code !== 11000
+  ) {
+    return false;
+  }
+
+  const keyPattern = (error as { keyPattern?: Record<string, unknown> })
+    .keyPattern;
+
+  return Boolean(
+    keyPattern &&
+      "patientId" in keyPattern &&
+      "doctorId" in keyPattern,
   );
 }
 
@@ -209,9 +233,21 @@ export async function bookSlot(
     throw new AppError("Doctor is not available for booking", 409);
   }
 
+  const patientObjectId = new Types.ObjectId(patientId);
+  const activeAppointment = await AppointmentModel.exists({
+    patientId: patientObjectId,
+    doctorId: slot.doctorId,
+    status: { $in: [...ACTIVE_APPOINTMENT_STATUSES] },
+  });
+
+  if (activeAppointment) {
+    await releaseSlot(slot._id);
+    throw new AppError(ACTIVE_APPOINTMENT_CONFLICT_MESSAGE, 409);
+  }
+
   try {
     const appointment = await AppointmentModel.create({
-      patientId: new Types.ObjectId(patientId),
+      patientId: patientObjectId,
       doctorId: slot.doctorId,
       slotId: slot._id,
       doctorName: slot.doctorName,
@@ -229,6 +265,11 @@ export async function bookSlot(
     );
   } catch (error) {
     await releaseSlot(slot._id);
+
+    if (isActiveAppointmentDuplicate(error)) {
+      throw new AppError(ACTIVE_APPOINTMENT_CONFLICT_MESSAGE, 409);
+    }
+
     throw error;
   }
 }

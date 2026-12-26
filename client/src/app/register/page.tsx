@@ -262,7 +262,11 @@ export default function RegisterPage() {
       description="Register as a patient or a doctor/clinic. You can complete your profile after signing in."
       bullets={REGISTER_BULLETS}
     >
-      <GoogleSignInButton label="Sign up with Google" />
+      <GoogleSignInButton
+        label="Sign up with Google"
+        onSuccess={() => toast.success("Google sign-in successful!")}
+        onError={(error) => toast.error(error.message || "Google sign-in failed")}
+      />
 
       <div className="my-5 flex items-center gap-3">
         <span className="h-px flex-1 bg-slate-200" />

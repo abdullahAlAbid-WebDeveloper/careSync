@@ -81,9 +81,10 @@ function validateSlotTimes(startAt: Date, endAt: Date): void {
   }
 }
 
-const LOCK_TTL_MS = 5_000;
-const LOCK_RETRY_MS = 20;
-const LOCK_MAX_WAIT_MS = 5_000;
+const LOCK_TTL_MS = 30_000;
+const LOCK_BASE_RETRY_MS = 50;
+const LOCK_MAX_RETRY_MS = 2000;
+const LOCK_MAX_WAIT_MS = 60_000;
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
@@ -93,6 +94,7 @@ async function acquireDoctorSlotLock(
 ): Promise<string> {
   const token = randomUUID();
   const deadline = Date.now() + LOCK_MAX_WAIT_MS;
+  let retryCount = 0;
 
   while (Date.now() < deadline) {
     const now = new Date();
@@ -118,7 +120,9 @@ async function acquireDoctorSlotLock(
       return token;
     }
 
-    await sleep(LOCK_RETRY_MS);
+    retryCount++;
+    const backoff = Math.min(LOCK_BASE_RETRY_MS * 2 ** retryCount, LOCK_MAX_RETRY_MS);
+    await sleep(backoff);
   }
 
   throw new AppError("Slot calendar is busy, please try again", 503);
@@ -130,6 +134,14 @@ async function releaseDoctorSlotLock(
 ): Promise<void> {
   await DoctorProfileModel.updateOne(
     { _id: doctorId, slotLockToken: token },
+    { $unset: { slotLockUntil: "", slotLockToken: "" } },
+  );
+}
+
+async function releaseExpiredSlots(): Promise<void> {
+  const now = new Date();
+  await DoctorProfileModel.updateMany(
+    { slotLockUntil: { $lt: now } },
     { $unset: { slotLockUntil: "", slotLockToken: "" } },
   );
 }
@@ -179,6 +191,9 @@ export async function createSlot(
 
   await verifyDoctorCanCreateSlots(profile);
 
+  // Release any expired holds first
+  await releaseExpiredSlots();
+
   const lockToken = await acquireDoctorSlotLock(profile._id);
 
   try {
@@ -224,6 +239,8 @@ export async function updateSlot(
   input: UpdateSlotInput,
 ): Promise<SlotDto> {
   const profile = await getDoctorProfile(userId);
+  // Release any expired holds first
+  await releaseExpiredSlots();
   await verifyDoctorCanCreateSlots(profile);
   const lockToken = await acquireDoctorSlotLock(profile._id);
 
@@ -273,6 +290,8 @@ export async function deleteSlot(
   slotId: string,
 ): Promise<{ id: string }> {
   const profile = await getDoctorProfile(userId);
+  // Release any expired holds first
+  await releaseExpiredSlots();
   const deleted = await SlotModel.findOneAndDelete({
     _id: slotId,
     doctorId: profile._id,
