@@ -411,6 +411,67 @@ export async function updateDoctorQueueEntry(
   );
 }
 
+export interface PrescriptionMedicine {
+  name: string;
+  dose: string;
+  frequency: string;
+  duration: string;
+}
+
+export interface DoctorPrescription {
+  id: string;
+  appointmentId: string;
+  diagnosis: string;
+  medicines: PrescriptionMedicine[];
+  notes: string | null;
+  issuedAt: string;
+  issuedBy: string;
+}
+
+export interface DoctorPrescriptionVisit {
+  appointmentId: string;
+  patientName: string;
+  patientEmail: string;
+  patientPhone: string | null;
+  startAt: string;
+  startAtDhaka: string;
+  endAt: string;
+  endAtDhaka: string;
+  mode: SlotMode;
+  status: AppointmentStatus;
+  attendance: AttendanceStatus;
+  fee: number;
+  clinic: string;
+  doctorName: string;
+  symptoms: string | null;
+  canPrescribe: boolean;
+  prescription: DoctorPrescription | null;
+}
+
+export async function fetchDoctorPrescriptions(): Promise<
+  DoctorPrescriptionVisit[]
+> {
+  const data = await apiFetch<{ visits?: DoctorPrescriptionVisit[] }>(
+    `${API_ROUTES.doctor.base}${API_ROUTES.doctor.me}${API_ROUTES.doctor.prescriptions}`,
+  );
+  return data?.visits ?? [];
+}
+
+export async function createDoctorPrescription(input: {
+  appointmentId: string;
+  diagnosis: string;
+  medicines: PrescriptionMedicine[];
+  notes?: string;
+}): Promise<DoctorPrescription> {
+  return apiFetch<DoctorPrescription>(
+    `${API_ROUTES.doctor.base}${API_ROUTES.doctor.me}${API_ROUTES.doctor.prescriptions}`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
 export async function bookAppointment(
   slotId: string,
   symptoms?: string,
@@ -699,5 +760,11 @@ export async function refundAdminTransaction(
       API_ROUTES.admin.transactions
     }/${encodeURIComponent(transactionId)}/refund`,
     { method: "POST" },
+  );
+}
+
+export async function fetchDoctorAnalytics(): Promise<AnalyticsData> {
+  return apiFetch<AnalyticsData>(
+    `${API_ROUTES.doctor.base}${API_ROUTES.doctor.me}${API_ROUTES.doctor.analytics}`,
   );
 }

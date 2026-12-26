@@ -14,7 +14,6 @@ apiRouter.use("/me", userRouter);
 apiRouter.use("/appointments", appointmentRouter);
 apiRouter.use("/departments", departmentRouter);
 apiRouter.use("/doctors", doctorRouter);
-apiRouter.use("/queue", queueRouter);
 apiRouter.use("/admin", adminRouter);
 apiRouter.use("/patients", patientRouter);
 apiRouter.use("/support-tickets", supportTicketRouter);

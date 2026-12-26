@@ -255,6 +255,41 @@ The server verifies the JWT signature against `JWKS_URL`, then checks `iss` (`AU
 - **Success response (`200`):** `{ "success": true, "data": { ...updated appointment }, "message": "Patient queue entry updated" }`
 - **Errors:** `400` invalid id or body, `401` unauthenticated/invalid token, `403` wrong role, suspended account, or doctor profile not approved, `404` appointment not found for this doctor or doctor profile not found, `409` invalid status transition, another active consultation, or cancelled appointment, `429` rate limit, `500` unexpected server error.
 
+### `GET /api/doctors/me/prescriptions`
+
+- **Role:** Approved doctor
+- **Headers:** `Authorization: Bearer <token>`
+- **Request body:** None
+- **Success response (`200`):** `{ "success": true, "data": { "visits": [ { "appointmentId": "...", "patientName": "Tanvir Ahmed", "patientEmail": "...", "patientPhone": "...", "startAt": "...", "startAtDhaka": "...", "endAt": "...", "endAtDhaka": "...", "mode": "online", "status": "completed", "attendance": "present", "fee": 1200, "clinic": "CareSync Heart Centre", "doctorName": "Dr. Ayesha Rahman", "symptoms": "...", "canPrescribe": true, "prescription": { "id": "...", "appointmentId": "...", "diagnosis": "...", "medicines": [ { "name": "Tab. Aspirin", "dose": "75mg", "frequency": "Once daily", "duration": "30 days" } ], "notes": "...", "issuedAt": "...", "issuedBy": "..." } } ], "total": 1 }, "message": "Prescriptions retrieved" }`
+- **Notes:** Returns up to 100 of the logged-in approved doctor's non-cancelled appointments, newest first, with patient details and any issued structured prescription. `canPrescribe` is true only when the appointment is `in-progress` or `completed`.
+- **Errors:** `401` unauthenticated/invalid token, `403` wrong role, suspended account, or doctor profile not approved, `404` doctor profile not found, `429` rate limit, `500` unexpected server error.
+
+### `POST /api/doctors/me/prescriptions`
+
+- **Role:** Approved doctor
+- **Headers:** `Authorization: Bearer <token>`
+- **Request body:**
+
+```json
+{
+  "appointmentId": "6759c2a1e4b0a12d3c4f5e67",
+  "diagnosis": "Stable angina, follow-up",
+  "medicines": [
+    {
+      "name": "Tab. Aspirin",
+      "dose": "75mg",
+      "frequency": "Once daily after breakfast",
+      "duration": "30 days"
+    }
+  ],
+  "notes": "Follow up in two weeks."
+}
+```
+
+- **Success response (`201`):** `{ "success": true, "data": { ...issued prescription }, "message": "Prescription issued" }`
+- **Notes:** The appointment must belong to the logged-in doctor's profile and be `in-progress` or `completed`. Only one prescription can be issued per appointment. Issuing a prescription also writes a text summary to the appointment's `prescription` field for queue history.
+- **Errors:** `400` invalid body, `401` unauthenticated/invalid token, `403` wrong role, suspended account, or doctor profile not approved, `404` appointment not found for this doctor or doctor profile not found, `409` appointment not started, already has a prescription, or is cancelled, `429` rate limit, `500` unexpected server error.
+
 ## Admin
 
 All routes below require `Authorization: Bearer <token>` with an active `admin` user. Common errors include `401` unauthenticated/invalid token, `403` not admin or suspended account, `429` rate limit, `500` unexpected server error.

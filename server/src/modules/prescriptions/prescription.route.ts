@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth, requireRole } from "../../auth/auth.middleware.js";
+import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import {
   createPrescriptionHandler,
   getPrescriptionsForDoctorHandler,
@@ -7,20 +7,9 @@ import {
 
 const prescriptionsRouter = Router();
 
-// GET /api/doctors/me/prescriptions - Get all prescriptions for the logged-in doctor
-prescriptionsRouter.get(
-  "/",
-  requireAuth,
-  requireRole("doctor"),
-  getPrescriptionsForDoctorHandler,
-);
+prescriptionsRouter.use(requireAuth, requireRole("doctor"));
 
-// POST /api/doctors/me/prescriptions - Create or update a prescription
-prescriptionsRouter.post(
-  "/",
-  requireAuth,
-  requireRole("doctor"),
-  createPrescriptionHandler,
-);
+prescriptionsRouter.get("/", getPrescriptionsForDoctorHandler);
+prescriptionsRouter.post("/", createPrescriptionHandler);
 
 export default prescriptionsRouter;

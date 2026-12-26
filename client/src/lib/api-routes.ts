@@ -11,6 +11,7 @@ export const API_ROUTES = {
     base: "/api/doctors",
     me: "/me",
     queue: "/queue",
+    prescriptions: "/prescriptions",
   },
   slots: {
     base: "/api/slots",
