@@ -37,6 +37,9 @@ const envSchema = z.object({
   CLIENT_URL: requiredUrl("CLIENT_URL"),
   AUTH_ISSUER: requiredUrl("AUTH_ISSUER"),
   JWKS_URL: requiredUrl("JWKS_URL"),
+  JWT_SECRET: z
+    .string({ error: "JWT_SECRET is required" })
+    .min(1, "JWT_SECRET is required"),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
