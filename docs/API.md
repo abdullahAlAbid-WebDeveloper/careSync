@@ -290,6 +290,43 @@ The server verifies the JWT signature against `JWKS_URL`, then checks `iss` (`AU
 - **Notes:** The appointment must belong to the logged-in doctor's profile and be `in-progress` or `completed`. Only one prescription can be issued per appointment. Issuing a prescription also writes a text summary to the appointment's `prescription` field for queue history.
 - **Errors:** `400` invalid body, `401` unauthenticated/invalid token, `403` wrong role, suspended account, or doctor profile not approved, `404` appointment not found for this doctor or doctor profile not found, `409` appointment not started, already has a prescription, or is cancelled, `429` rate limit, `500` unexpected server error.
 
+## Analytics
+
+### `GET /api/analytics/doctor`
+
+- **Role:** Doctor
+- **Headers:** `Authorization: Bearer <token>`
+- **Request body:** None
+- **Success response (`200`):**
+
+```json
+{
+  "success": true,
+  "data": {
+    "totalAppointments": 5,
+    "appointmentsByStatus": {
+      "pending": 1,
+      "confirmed": 1,
+      "in-progress": 0,
+      "completed": 2,
+      "cancelled": 1
+    },
+    "totalRevenue": 3600,
+    "monthlyTrends": [
+      { "month": "2026-01", "year": 2026, "appointments": 2, "revenue": 1000 },
+      { "month": "2026-02", "year": 2026, "appointments": 2, "revenue": 2600 }
+    ],
+    "prescriptionRate": 25,
+    "averageConsultationDuration": 25,
+    "averageRating": 4.6
+  },
+  "message": "Doctor analytics retrieved"
+}
+```
+
+- **Notes:** Computed with a MongoDB aggregation pipeline (`$match`, `$facet`, `$group`, `$project`) over the logged-in doctor's own appointments. Monthly buckets are grouped in `Asia/Dhaka` timezone by `startAt` (`month` is `YYYY-MM`). `totalRevenue` and monthly `revenue` include paid appointments only (`confirmed`, `in-progress`, `completed`); `pending` and `cancelled` are excluded. `prescriptionRate` is the percentage of non-cancelled appointments with a prescription. `averageConsultationDuration` is the average scheduled duration in minutes of completed appointments. `averageRating` comes from the doctor profile rating.
+- **Errors:** `401` unauthenticated/invalid token, `403` wrong role or suspended account, `404` doctor profile not found, `429` rate limit, `500` unexpected server error.
+
 ## Admin
 
 All routes below require `Authorization: Bearer <token>` with an active `admin` user. Common errors include `401` unauthenticated/invalid token, `403` not admin or suspended account, `429` rate limit, `500` unexpected server error.

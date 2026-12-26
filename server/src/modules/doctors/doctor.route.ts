@@ -13,7 +13,6 @@ import {
   updateMyProfile,
 } from "./doctor.controller.js";
 import prescriptionsRouter from "../prescriptions/prescription.route.js";
-import analyticsRouter from "../analytics/analytics.route.js";
 
 const doctorRouter = Router();
 
@@ -50,7 +49,6 @@ doctorRouter.patch(
   updateDoctorQueueEntryHandler,
 );
 doctorRouter.use("/me/prescriptions", prescriptionsRouter);
-doctorRouter.use("/me/analytics", analyticsRouter);
 
 doctorRouter.get("/:doctorId/slots", getDoctorSlotsHandler);
 doctorRouter.get("/:doctorId", getDoctorById);

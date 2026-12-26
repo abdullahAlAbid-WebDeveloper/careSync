@@ -763,8 +763,23 @@ export async function refundAdminTransaction(
   );
 }
 
+export interface MonthlyTrend {
+  month: string;
+  year: number;
+  appointments: number;
+  revenue: number;
+}
+
+export interface AnalyticsData {
+  totalAppointments: number;
+  appointmentsByStatus: Record<AppointmentStatus, number>;
+  totalRevenue: number;
+  monthlyTrends: MonthlyTrend[];
+  prescriptionRate: number;
+  averageConsultationDuration: number;
+  averageRating: number;
+}
+
 export async function fetchDoctorAnalytics(): Promise<AnalyticsData> {
-  return apiFetch<AnalyticsData>(
-    `${API_ROUTES.doctor.base}${API_ROUTES.doctor.me}${API_ROUTES.doctor.analytics}`,
-  );
+  return apiFetch<AnalyticsData>(API_ROUTES.analytics.doctor);
 }

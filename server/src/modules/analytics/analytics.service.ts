@@ -1,9 +1,15 @@
 import { Types } from "mongoose";
 import { AppError } from "../../utils/AppError.js";
-import { AnalyticsModel, type AnalyticsSummary } from "./analytics.model.js";
-import { AppointmentModel } from "../appointments/appointment.model.js";
-import { DoctorProfileModel } from "../doctors/doctor.model.js";
-import { formatDhakaDateTime } from "../../utils/datetime.js";
+import {
+  AppointmentModel,
+  type AppointmentStatus,
+} from "../appointments/appointment.model.js";
+import {
+  DoctorProfileModel,
+  type DoctorProfileDocument,
+} from "../doctors/doctor.model.js";
+
+type DoctorProfileRecord = DoctorProfileDocument & { _id: Types.ObjectId };
 
 export interface MonthlyTrend {
   month: string;
@@ -14,149 +20,262 @@ export interface MonthlyTrend {
 
 export interface AnalyticsData {
   totalAppointments: number;
-  appointmentsByStatus: Record<string, number>;
+  appointmentsByStatus: Record<AppointmentStatus, number>;
   totalRevenue: number;
   monthlyTrends: MonthlyTrend[];
   prescriptionRate: number;
   averageConsultationDuration: number;
+  averageRating: number;
 }
 
-async function getDoctorProfile(userId: string): Promise<Types.ObjectId> {
-  const profile = await DoctorProfileModel.findOne({ userId }).select("_id").lean();
+interface AnalyticsSummaryAggregation {
+  totalAppointments: number;
+  appointmentsByStatus: Record<AppointmentStatus, number>;
+  totalRevenue: number;
+  prescriptionRate: number;
+  averageConsultationDuration: number;
+}
+
+interface RatingAggregation {
+  averageRating: number | null;
+}
+
+interface AnalyticsAggregationResult {
+  summary: AnalyticsSummaryAggregation[];
+  monthly: MonthlyTrend[];
+  rating: RatingAggregation[];
+}
+
+const EMPTY_STATUS_COUNTS: Record<AppointmentStatus, number> = {
+  pending: 0,
+  confirmed: 0,
+  "in-progress": 0,
+  completed: 0,
+  cancelled: 0,
+};
+
+const PAID_STATUSES = ["confirmed", "in-progress", "completed"];
+
+async function getDoctorProfile(userId: string): Promise<DoctorProfileRecord> {
+  const profile = await DoctorProfileModel.findOne({ userId }).lean<
+    DoctorProfileRecord | null
+  >();
+
   if (!profile) {
     throw new AppError("Doctor profile not found", 404);
   }
-  return profile._id;
+
+  return profile;
 }
 
 export async function getDoctorAnalytics(
-  userId: string
+  userId: string,
 ): Promise<AnalyticsData> {
-  const doctorId = await getDoctorProfile(userId);
-  const now = new Date();
-  const startOfYear = new Date(now.getFullYear(), 0, 1);
+  const profile = await getDoctorProfile(userId);
 
-  // Get all appointments for this doctor
-  const appointments = await AppointmentModel.find({
-    doctorId,
-  })
-    .sort({ startAt: 1 })
-    .lean<AppointmentDocument[]>();
+  const aggregation = await AppointmentModel.aggregate<AnalyticsAggregationResult>(
+    [
+      { $match: { doctorId: profile._id } },
+      {
+        $facet: {
+          summary: [
+            {
+              $group: {
+                _id: null,
+                totalAppointments: { $sum: 1 },
+                pending: {
+                  $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+                },
+                confirmed: {
+                  $sum: { $cond: [{ $eq: ["$status", "confirmed"] }, 1, 0] },
+                },
+                inProgress: {
+                  $sum: {
+                    $cond: [{ $eq: ["$status", "in-progress"] }, 1, 0],
+                  },
+                },
+                completed: {
+                  $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] },
+                },
+                cancelled: {
+                  $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] },
+                },
+                totalRevenue: {
+                  $sum: {
+                    $cond: [
+                      { $in: ["$status", PAID_STATUSES] },
+                      "$fee",
+                      0,
+                    ],
+                  },
+                },
+                prescriptionCount: {
+                  $sum: {
+                    $cond: [
+                      { $ne: [{ $ifNull: ["$prescription", ""] }, ""] },
+                      1,
+                      0,
+                    ],
+                  },
+                },
+                completedDurationMinutes: {
+                  $sum: {
+                    $cond: [
+                      { $eq: ["$status", "completed"] },
+                      {
+                        $divide: [
+                          { $subtract: ["$endAt", "$startAt"] },
+                          60000,
+                        ],
+                      },
+                      0,
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                totalAppointments: 1,
+                appointmentsByStatus: {
+                  pending: "$pending",
+                  confirmed: "$confirmed",
+                  "in-progress": "$inProgress",
+                  completed: "$completed",
+                  cancelled: "$cancelled",
+                },
+                totalRevenue: 1,
+                prescriptionRate: {
+                  $cond: [
+                    {
+                      $gt: [
+                        { $subtract: ["$totalAppointments", "$cancelled"] },
+                        0,
+                      ],
+                    },
+                    {
+                      $round: [
+                        {
+                          $multiply: [
+                            {
+                              $divide: [
+                                "$prescriptionCount",
+                                {
+                                  $subtract: [
+                                    "$totalAppointments",
+                                    "$cancelled",
+                                  ],
+                                },
+                              ],
+                            },
+                            100,
+                          ],
+                        },
+                        1,
+                      ],
+                    },
+                    0,
+                  ],
+                },
+                averageConsultationDuration: {
+                  $cond: [
+                    { $gt: ["$completed", 0] },
+                    {
+                      $round: [
+                        {
+                          $divide: [
+                            "$completedDurationMinutes",
+                            "$completed",
+                          ],
+                        },
+                        1,
+                      ],
+                    },
+                    0,
+                  ],
+                },
+              },
+            },
+          ],
+          monthly: [
+            {
+              $group: {
+                _id: {
+                  $dateToString: {
+                    format: "%Y-%m",
+                    date: "$startAt",
+                    timezone: "Asia/Dhaka",
+                  },
+                },
+                appointments: { $sum: 1 },
+                revenue: {
+                  $sum: {
+                    $cond: [
+                      { $in: ["$status", PAID_STATUSES] },
+                      "$fee",
+                      0,
+                    ],
+                  },
+                },
+              },
+            },
+            { $sort: { _id: 1 } },
+            {
+              $project: {
+                _id: 0,
+                month: "$_id",
+                year: { $toInt: { $substrBytes: ["$_id", 0, 4] } },
+                appointments: 1,
+                revenue: 1,
+              },
+            },
+          ],
+          rating: [
+            { $limit: 1 },
+            {
+              $lookup: {
+                from: "doctorprofiles",
+                localField: "doctorId",
+                foreignField: "_id",
+                as: "doctor",
+              },
+            },
+            {
+              $unwind: {
+                path: "$doctor",
+                preserveNullAndEmptyArrays: true,
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                averageRating: "$doctor.rating",
+              },
+            },
+          ],
+        },
+      },
+    ],
+  );
 
-  // Calculate status counts
-  const appointmentsByStatus: Record<string, number> = {
-    pending: 0,
-    confirmed: 0,
-    in_progress: 0,
-    completed: 0,
-    cancelled: 0,
+  const result = aggregation[0];
+  const summary = result?.summary[0] ?? {
+    totalAppointments: 0,
+    appointmentsByStatus: EMPTY_STATUS_COUNTS,
+    totalRevenue: 0,
+    prescriptionRate: 0,
+    averageConsultationDuration: 0,
   };
-
-  let totalRevenue = 0;
-  let prescriptionsCount = 0;
-
-  // Calculate monthly trends
-  const monthlyMap = new Map<string, { appointments: number; revenue: number }>();
-
-  appointments.forEach((appointment) => {
-    const status = appointment.status;
-    if (appointmentsByStatus[status] !== undefined) {
-      appointmentsByStatus[status] += 1;
-    }
-
-    totalRevenue += appointment.fee;
-
-    if (appointment.prescription) {
-      prescriptionsCount += 1;
-    }
-
-    // Monthly grouping
-    const monthKey = `${appointment.startAt.getFullYear()}-${(
-      appointment.startAt.getMonth() + 1
-    )
-      .toString()
-      .padStart(2, "0")}`;
-    const existing = monthlyMap.get(monthKey) || { appointments: 0, revenue: 0 };
-    monthlyMap.set(monthKey, {
-      appointments: existing.appointments + 1,
-      revenue: existing.revenue + appointment.fee,
-    });
-  });
-
-  // Build monthly trends sorted by date
-  const monthlyTrends: MonthlyTrend[] = [];
-  monthlyMap.forEach((value, key) => {
-    const [year, month] = key.split("-").map(Number);
-    monthlyTrends.push({
-      month: formatDhakaDateTime(new Date(`${key}-01`)).slice(0, 5), // "Jan", "Feb" etc
-      year,
-      appointments: value.appointments,
-      revenue: value.revenue,
-    });
-  });
-
-  // Sort by year and month
-  monthlyTrends.sort((a, b) => {
-    if (a.year !== b.year) return a.year - b.year;
-    return a.month.localeCompare(b.month);
-  });
-
-  // Calculate prescription rate
-  const prescriptionRate =
-    appointments.length > 0 ? (prescriptionsCount / appointments.length) * 100 : 0;
+  const averageRating = result?.rating[0]?.averageRating ?? profile.rating ?? 0;
 
   return {
-    totalAppointments: appointments.length,
-    appointmentsByStatus,
-    totalRevenue,
-    monthlyTrends,
-    prescriptionRate: Math.round(prescriptionRate * 100) / 100, // 2 decimal places
-    averageConsultationDuration: 15, // Default value, could be calculated from appointment data
+    ...summary,
+    appointmentsByStatus: {
+      ...EMPTY_STATUS_COUNTS,
+      ...summary.appointmentsByStatus,
+    },
+    monthlyTrends: result?.monthly ?? [],
+    averageRating: Math.round(averageRating * 100) / 100,
   };
-}
-
-export async function updateDoctorAnalytics(
-  userId: string,
-  appointmentId: Types.ObjectId
-): Promise<AnalyticsSummary> {
-  const doctorId = await getDoctorProfile(userId);
-
-  // Find or create analytics record
-  let analytics = await AnalyticsModel.findOne({ doctorId });
-
-  if (!analytics) {
-    analytics = new AnalyticsModel({ doctorId });
-  }
-
-  // Recalculate from appointments
-  const appointments = await AppointmentModel.find({
-    doctorId,
-    _id: appointmentId,
-  })
-    .lean<AppointmentDocument[]>();
-
-  if (appointments.length > 0) {
-    const appointment = appointments[0];
-    analytics.totalAppointments += 1;
-
-    const status = appointment.status;
-    if (analytics.appointmentsByStatus) {
-      analytics.appointmentsByStatus[status] =
-        (analytics.appointmentsByStatus[status] || 0) + 1;
-    } else {
-      analytics.appointmentsByStatus = { [status]: 1 };
-    }
-
-    analytics.totalRevenue += appointment.fee || 0;
-
-    if (appointment.prescription) {
-      analytics.prescriptionRate =
-        (analytics.prescriptionRate || 0) + 1;
-    }
-  }
-
-  analytics.updatedAt = new Date();
-  await analytics.save();
-
-  return analytics;
 }
