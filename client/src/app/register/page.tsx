@@ -14,6 +14,7 @@ import {
   Mail,
   Phone,
   Stethoscope,
+  Upload,
   UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -140,6 +141,7 @@ export default function RegisterPage() {
     null,
   );
   const [imageUrl, setImageUrl] = useState<string>("");
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   const form = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
@@ -188,23 +190,51 @@ export default function RegisterPage() {
     };
   }, [selectedRole, departments.length]);
 
-  async function uploadImage() {
+  function uploadImage() {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "image/*";
 
-    input.onchange = async (e: any) => {
-      const file = e.target.files[0];
+    input.onchange = () => {
+      const file = input.files?.[0];
       if (!file) return;
+
+      if (!file.type.startsWith("image/")) {
+        toast.error("Please select an image file.");
+        return;
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error("Image must be 5 MB or smaller.");
+        return;
+      }
 
       const reader = new FileReader();
       reader.readAsDataURL(file);
+
+      reader.onerror = () => {
+        toast.error("Could not read the selected image.");
+      };
+
       reader.onload = async () => {
-        const base64String = (reader.result as string).split(",")[1];
-        setIsLoading(true);
+        const dataUrl = reader.result;
+
+        if (typeof dataUrl !== "string") {
+          toast.error("Could not read the selected image.");
+          return;
+        }
+
+        const base64String = dataUrl.split(",")[1];
+
+        if (!base64String) {
+          toast.error("Could not read the selected image.");
+          return;
+        }
+
+        setIsUploadingImage(true);
 
         try {
-          const result = await fetch("/api/imgbb/upload", {
+          const response = await fetch("/api/imgbb/upload", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -212,20 +242,32 @@ export default function RegisterPage() {
             body: JSON.stringify({
               image: base64String,
             }),
-            credentials: "include",
-          }).then((res) => res.json());
+          });
 
-          if (result.success) {
-            setImageUrl(result.data.imageUrl);
-            toast.success("Image uploaded successfully!");
-          } else {
-            toast.error(result.message || "Upload failed");
+          const result = (await response.json().catch(() => null)) as {
+            success?: boolean;
+            data?: { imageUrl?: string };
+            message?: string;
+          } | null;
+
+          if (
+            !response.ok ||
+            !result?.success ||
+            !result.data?.imageUrl
+          ) {
+            throw new Error(result?.message || "Failed to upload image");
           }
-        } catch (error: any) {
-          console.error("Upload error:", error);
-          toast.error(error.message || "Failed to upload image");
+
+          setImageUrl(result.data.imageUrl);
+          form.setValue("image", result.data.imageUrl, {
+            shouldValidate: true,
+            shouldDirty: true,
+          });
+          toast.success("Image uploaded successfully!");
+        } catch (error: unknown) {
+          toast.error(getApiErrorMessage(error, "Failed to upload image"));
         } finally {
-          setIsLoading(false);
+          setIsUploadingImage(false);
         }
       };
     };
@@ -245,7 +287,7 @@ export default function RegisterPage() {
         name: values.name,
         phone: values.phone?.trim() || undefined,
         bio: values.bio?.trim() || undefined,
-        image: imageUrl || undefined,
+        image: imageUrl || values.image || undefined,
         role: values.role,
         callbackURL: "/",
       } as unknown as Parameters<typeof authClient.signUp.email>[0];
@@ -665,7 +707,10 @@ export default function RegisterPage() {
                 />
                 <button
                   type="button"
-                  onClick={() => setImageUrl("")}
+                  onClick={() => {
+                    setImageUrl("");
+                    form.setValue("image", "", { shouldValidate: true });
+                  }}
                   className="absolute -top-1 -right-1 text-xs text-slate-400 hover:text-slate-600"
                   aria-label="Remove image"
                 >
@@ -678,31 +723,20 @@ export default function RegisterPage() {
             <button
               type="button"
               onClick={() => uploadImage()}
-              className="mt-2 w-full rounded-xl border border-teal-300 bg-teal-50 text-sm font-medium text-teal-600 hover:bg-teal-100 transition-colors flex items-center justify-center gap-2"
+              disabled={isUploadingImage}
+              className="mt-2 w-full rounded-xl border border-teal-300 bg-teal-50 text-sm font-medium text-teal-600 hover:bg-teal-100 transition-colors flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  fill="#4285F4"
-                  d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v2.99h3.87c2.26-2.08 3.57-5.15 3.57-8.63z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-2.99c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.29v3.09A11.99 11.99 0 0 0 12 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.29 14.3A7.2 7.2 0 0 1 4.91 12c0-.8.14-1.57.38-2.3V6.61H1.29A11.99 11.99 0 0 0 0 12c0 1.94.47 3.77 1.29 5.39l4-3.09z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.18 15.24 0 12 0A11.99 11.99 0 0 0 1.29 6.61l4 3.09C6.23 6.86 8.88 4.75 12 4.75z"
-                />
-              </svg>
-              Upload from Device
+              {isUploadingImage ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Uploading...
+                </>
+              ) : (
+                <>
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  Upload from Device
+                </>
+              )}
             </button>
           </div>
 
@@ -725,7 +759,7 @@ export default function RegisterPage() {
 
         <Button
           type="submit"
-          disabled={isLoading}
+          disabled={isLoading || isUploadingImage}
           className="h-11 w-full rounded-xl bg-teal-600 text-sm font-semibold text-white shadow-sm hover:bg-teal-700"
         >
           {isLoading ? (
