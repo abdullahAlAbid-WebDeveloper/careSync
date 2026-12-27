@@ -36,5 +36,7 @@ adminRouter.get("/bookings", requireRole("admin"), getAdminBookingsHandler);
 adminRouter.post("/bookings/:id/cancel", requireRole("admin"), cancelAdminBookingHandler);
 adminRouter.get("/transactions", requireRole("admin"), getAdminTransactionsHandler);
 adminRouter.post("/transactions/:id/refund", requireRole("admin"), refundAppointmentHandler);
+adminRouter.get("/revenue", requireRole("admin"), getAdminRevenueHandler);
+adminRouter.get("/top-specialty", requireRole("admin"), getTopSpecialtyHandler);
 
 export default adminRouter;

@@ -222,8 +222,10 @@ const doctorSortStages: Record<
   name_asc: { "user.name": 1, _id: 1 },
 };
 
+function // Build doctors pagination with limit cap of 50
+function // Build doctors pagination with limit cap of 50
 function buildDoctorsPagination(query: ListDoctorsQuery): PaginationDto {
-  const limit = Math.min(query.limit ?? 50, 50); // Cap at 50
+  const limit = Math.min(query.limit ?? 10, 50); // Max 50 per page
   const skip = query.skip ?? (query.page - 1) * limit;
   const page =
     query.skip === undefined ? query.page : Math.floor(query.skip / limit) + 1;

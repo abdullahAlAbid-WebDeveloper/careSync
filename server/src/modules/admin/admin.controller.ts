@@ -10,12 +10,16 @@ import {
   reactivateUser,
   rejectDoctorApplication,
   suspendUser,
+  listAdminTransactions,
+  listAdminBookings,
 } from "./admin.service.js";
 import {
   adminDoctorIdParamSchema,
   changeUserRoleSchema,
   listApplicationsQuerySchema,
   listUsersQuerySchema,
+  listAdminBookingsQuerySchema,
+  listAdminTransactionsQuerySchema,
   rejectApplicationSchema,
 } from "./admin.validation.js";
 
@@ -133,5 +137,73 @@ export const reactivateUserHandler = async (
     success: true,
     data: user,
     message: "User reactivated",
+  });
+};
+
+export const getTopSpecialtyHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const query = listAdminBookingsQuerySchema.parse(req.query);
+  const data = await listAdminBookings(query);
+
+  // Group by doctor specialty and calculate revenue
+  const specialtyRevenue = new Map<string, { revenue: number; count: number }>();
+
+  for (const booking of data.bookings) {
+    const specialty = booking.clinic; // Use clinic as proxy or we can look up doctor specialty
+    const amount = booking.fee;
+
+    if (!specialtyRevenue.has(specialty)) {
+      specialtyRevenue.set(specialty, { revenue: 0, count: 0 });
+    }
+    const existing = specialtyRevenue.get(specialty);
+    specialtyRevenue.set(specialty, {
+      revenue: existing.revenue + amount,
+      count: existing.count + 1,
+    });
+  }
+
+  const sortedSpecialties = Array.from(specialtyRevenue.entries())
+    .sort((a, b) => b[1].revenue - a[1].revenue)
+    .slice(0, 5);
+
+  res.status(200).json({
+    success: true,
+    data: {
+      topSpecialties: sortedSpecialties.map(([specialty, stats]) => ({
+        specialty,
+        revenue: stats.revenue,
+        bookings: stats.count,
+      })),
+      totalRevenue: Array.from(specialtyRevenue.values()).reduce(
+        (sum, s) => sum + s.revenue,
+        0,
+      ),
+    },
+    message: "Top specialties retrieved",
+  });
+};
+
+export const getAdminRevenueHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const query = listAdminTransactionsQuerySchema.parse(req.query);
+  const data = await listAdminTransactions(query);
+
+  const totalRevenue = data.transactions.reduce(
+    (sum, tx) => sum + tx.amount,
+    0,
+  );
+
+  res.status(200).json({
+    success: true,
+    data: {
+      transactions: data.transactions,
+      totalRevenue,
+      totalTransactions: data.pagination.total,
+    },
+    message: "Admin revenue retrieved",
   });
 };

@@ -42,9 +42,12 @@ export async function createDoctorProfileForUser(
 
   // Create a default doctor profile with minimal data
   // The user can complete their profile later
+  // Note: Admin must approve the profile before the doctor can create slots
   await DoctorProfileModel.create({
-    userId: new Types.ObjectId(userId) as Types.ObjectId,
-    departmentId: new Types.ObjectId() as unknown as Types.ObjectId, // Will be updated later
+    userId: new Types.ObjectId(userId),
+    verificationStatus: "pending",
+    rating: 0,
+    // Fields will be populated when user completes profile
     specialty: "",
     clinic: "",
     location: "",
@@ -52,8 +55,6 @@ export async function createDoctorProfileForUser(
     registrationNumber: "",
     licenseDocument: "",
     experience: 0,
-    verificationStatus: "pending",
-    rating: 0,
   });
 }
 

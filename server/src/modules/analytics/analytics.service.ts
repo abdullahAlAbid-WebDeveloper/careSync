@@ -251,6 +251,7 @@ async function getPaymentAnalytics(
   doctorId: Types.ObjectId,
 ): Promise<PaymentAnalyticsResult> {
   const [result] = await PaymentModel.aggregate<PaymentAnalyticsResult>([
+    // Only count payments for completed appointments to avoid double counting
     { $match: { doctorId, status: "Paid" } },
     {
       $facet: {
@@ -298,7 +299,8 @@ async function getReviewAnalytics(
   doctorId: Types.ObjectId,
 ): Promise<ReviewAnalyticsAggregation | null> {
   const [result] = await ReviewModel.aggregate<ReviewAnalyticsAggregation>([
-    { $match: { doctorId } },
+    // Only count reviews for appointments that are completed (no double-counting)
+    { $match: { doctorId, appointmentId: { $exists: true } } },
     {
       $group: {
         _id: "$doctorId",

@@ -15,6 +15,19 @@ export const listUsersQuerySchema = z.object({
   limit: queryInteger({ defaultValue: 20, min: 1, max: 100 }),
 });
 
+export const listAdminBookingsQuerySchema = z.object({
+  search: z.string().trim().min(1).max(150).optional(),
+  status: z.string().trim().optional(),
+  skip: queryInteger({ defaultValue: 0, min: 0 }),
+  limit: queryInteger({ defaultValue: 20, min: 1, max: 100 }),
+});
+
+export const listAdminTransactionsQuerySchema = z.object({
+  search: z.string().trim().min(1).max(150).optional(),
+  skip: queryInteger({ defaultValue: 0, min: 0 }),
+  limit: queryInteger({ defaultValue: 20, min: 1, max: 100 }),
+});
+
 export const rejectApplicationSchema = z.object({
   reason: z.string().trim().min(3, "Reason is required").max(500),
 });
