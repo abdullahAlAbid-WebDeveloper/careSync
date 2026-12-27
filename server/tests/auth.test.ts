@@ -1,6 +1,5 @@
-import { createServer, type Server } from "node:http";
 import express from "express";
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { SignJWT } from "jose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import request from "supertest";
@@ -20,13 +19,18 @@ import {
 } from "../src/modules/auth/auth.middleware.js";
 import { UserModel } from "../src/modules/users/user.model.js";
 
-const JWKS_PORT = 4011;
-const TEST_ISSUER = "http://localhost:3000";
+const TEST_ISSUER = "caresync";
 const TEST_AUDIENCE = "http://localhost:3000";
 
-let jwksServer: Server;
+const jwtSecret = process.env.JWT_SECRET;
+
+if (!jwtSecret) {
+  throw new Error("JWT_SECRET is required for tests");
+}
+
+const signingKey = new TextEncoder().encode(jwtSecret);
+
 let mongoServer: MongoMemoryServer;
-let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
 
 const roleApp = express();
 roleApp.get(
@@ -50,16 +54,21 @@ function signToken(
     issuer?: string;
     audience?: string;
     role?: string;
+    secret?: string;
   } = {},
 ): Promise<string> {
+  const key = options.secret
+    ? new TextEncoder().encode(options.secret)
+    : signingKey;
+
   return new SignJWT({ role: options.role ?? "patient" })
-    .setProtectedHeader({ alg: "EdDSA", kid: "test-key", typ: "JWT" })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setSubject(subject)
     .setIssuer(options.issuer ?? TEST_ISSUER)
     .setAudience(options.audience ?? TEST_AUDIENCE)
     .setIssuedAt()
     .setExpirationTime(options.expirationTime ?? "5m")
-    .sign(privateKey);
+    .sign(key);
 }
 
 async function createUser(
@@ -80,35 +89,6 @@ async function createUser(
 }
 
 beforeAll(async () => {
-  const keyPair = await generateKeyPair("EdDSA", {
-    crv: "Ed25519",
-    extractable: true,
-  });
-  privateKey = keyPair.privateKey;
-
-  const publicJwk = {
-    ...(await exportJWK(keyPair.publicKey)),
-    kid: "test-key",
-    alg: "EdDSA",
-    use: "sig",
-  };
-
-  jwksServer = createServer((req, res) => {
-    if (req.method === "GET" && req.url === "/jwks") {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ keys: [publicJwk] }));
-      return;
-    }
-
-    res.writeHead(404, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: "not_found" }));
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    jwksServer.once("error", reject);
-    jwksServer.listen(JWKS_PORT, "127.0.0.1", () => resolve());
-  });
-
   mongoServer = await MongoMemoryServer.create();
   await mongoose.connect(mongoServer.getUri());
 });
@@ -116,7 +96,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await mongoose.disconnect();
   await mongoServer.stop();
-  await new Promise<void>((resolve) => jwksServer.close(() => resolve()));
 });
 
 beforeEach(async () => {
@@ -187,6 +166,23 @@ describe("GET /api/me authentication", () => {
       .set("Authorization", `Bearer ${token}`);
 
     expect(response.status).toBe(401);
+  });
+
+  it("returns 401 for a token signed with a different secret", async () => {
+    const user = await createUser();
+    const token = await signToken(user.id, {
+      secret: "another-secret-that-is-at-least-32-chars",
+    });
+
+    const response = await request(app)
+      .get("/api/me")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({
+      success: false,
+      message: "Invalid or expired token",
+    });
   });
 
   it("returns the current user for a valid token", async () => {

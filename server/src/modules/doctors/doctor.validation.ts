@@ -1,15 +1,23 @@
 import { z } from "zod";
-import { objectIdSchema, optionalQueryNumber, queryInteger } from "../../utils/validation.js";
+import {
+  objectIdSchema,
+  optionalQueryNumber,
+  parseNumericInput,
+  queryInteger,
+} from "../../utils/validation.js";
 
 const doctorProfileFields = {
   departmentId: objectIdSchema.optional(),
   specialty: z.string().trim().min(2).max(100),
   clinic: z.string().trim().min(2).max(150),
   location: z.string().trim().min(2).max(150),
-  fee: z.coerce.number().min(0).max(1_000_000),
+  fee: z.preprocess(parseNumericInput, z.number().min(0).max(1_000_000)),
   registrationNumber: z.string().trim().min(2).max(100),
   licenseDocument: z.string().trim().min(1).max(1000),
-  experience: z.coerce.number().int().min(0).max(70),
+  experience: z.preprocess(
+    parseNumericInput,
+    z.number().int().min(0).max(70),
+  ),
   bio: z.string().trim().max(2000).optional(),
 };
 

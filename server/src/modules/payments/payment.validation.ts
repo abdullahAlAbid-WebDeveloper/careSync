@@ -1,23 +1,24 @@
 import { z } from "zod";
+import { objectIdSchema } from "../../utils/validation.js";
 
 export const initiatePaymentSchema = z.object({
-  patientId: z.string().min(1, "Patient ID is required"),
-  slotId: z.string().min(1, "Slot ID is required"),
+  patientId: objectIdSchema,
+  slotId: objectIdSchema,
   amount: z
     .number()
     .positive("Amount must be positive")
     .refine((val) => Number.isFinite(val), "Amount must be a valid number"),
-  transactionId: z.string().optional(),
+  transactionId: z.string().trim().max(200).optional(),
 });
 
 export const verifyPaymentSchema = z.object({
-  paymentId: z.string().min(1, "Payment ID is required"),
+  paymentId: objectIdSchema,
   sslczStatus: z.enum(["success", "failure", "cancelled"]),
-  transactionId: z.string().optional(),
+  transactionId: z.string().trim().max(200).optional(),
 });
 
 export const getPaymentStatusSchema = z.object({
-  paymentId: z.string().min(1, "Payment ID is required"),
+  paymentId: objectIdSchema,
 });
 
 export type CreatePaymentInput = z.infer<typeof initiatePaymentSchema>;

@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import {
   initiatePayment,
   verifyPayment,
@@ -19,7 +19,7 @@ const paymentsRouter = Router();
  */
 paymentsRouter.post(
   "/initiate",
-  async (req: Request, res: Response, next: Function) => {
+  async (req: Request, res: Response, next: NextFunction) => {
     try {
       const validated = initiatePaymentSchema.parse(req.body);
       const result = await initiatePayment(
@@ -29,7 +29,7 @@ paymentsRouter.post(
         validated.transactionId,
       );
       res.json({ success: true, data: result });
-    } catch (error: any) {
+    } catch (error: unknown) {
       next(error);
     }
   },
@@ -42,7 +42,7 @@ paymentsRouter.post(
  */
 paymentsRouter.post(
   "/verify",
-  async (req: Request, res: Response, next: Function) => {
+  async (req: Request, res: Response, next: NextFunction) => {
     try {
       const validated = verifyPaymentSchema.parse(req.body);
       const result = await verifyPayment(
@@ -51,7 +51,7 @@ paymentsRouter.post(
         validated.transactionId,
       );
       res.json({ success: true, data: result });
-    } catch (error: any) {
+    } catch (error: unknown) {
       next(error);
     }
   },
@@ -63,14 +63,14 @@ paymentsRouter.post(
  */
 paymentsRouter.get(
   "/status/:paymentId",
-  async (req: Request, res: Response, next: Function) => {
+  async (req: Request, res: Response, next: NextFunction) => {
     try {
       const validated = getPaymentStatusSchema.parse({
         paymentId: req.params.paymentId,
       });
       const result = await getPaymentStatus(validated.paymentId);
       res.json({ success: true, data: result });
-    } catch (error: any) {
+    } catch (error: unknown) {
       next(error);
     }
   },

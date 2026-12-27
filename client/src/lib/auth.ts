@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { z } from "zod";
+import { SignJWT } from "jose";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt } from "better-auth/plugins";
@@ -23,6 +24,30 @@ if (!uri) {
 // The URI carries the database name, so client.db() resolves to `caresync`.
 const client = new MongoClient(uri);
 const db = client.db();
+
+// Access tokens are signed by the Better Auth JWT plugin using HS256 and the
+// same shared JWT_SECRET that the Express server verifies them with.
+const authBaseURL = process.env.BETTER_AUTH_URL;
+const jwtAudience = process.env.NEXT_PUBLIC_APP_URL ?? authBaseURL;
+const jwtSecretValue = process.env.JWT_SECRET;
+
+if (!authBaseURL) {
+  throw new Error("BETTER_AUTH_URL is not defined in your environment variables.");
+}
+
+if (!jwtAudience) {
+  throw new Error(
+    "NEXT_PUBLIC_APP_URL or BETTER_AUTH_URL must be defined in your environment variables.",
+  );
+}
+
+if (!jwtSecretValue || jwtSecretValue.length < 32) {
+  throw new Error(
+    "JWT_SECRET must be defined in your environment variables and be at least 32 characters long.",
+  );
+}
+
+const jwtSecret = new TextEncoder().encode(jwtSecretValue);
 
 export async function getAuth() {
   if (authInstance) return authInstance;
@@ -53,6 +78,9 @@ export async function getAuth() {
               type: "string",
               defaultValue: "patient",
               input: true,
+              validator: {
+                input: z.enum(["patient", "doctor"]),
+              },
             },
             status: {
               type: "string",
@@ -83,7 +111,36 @@ export async function getAuth() {
             },
           },
         },
-        plugins: [jwt(), nextCookies()],
+        plugins: [
+          jwt({
+            // Required by the plugin when using a custom `jwt.sign` callback.
+            // Signing no longer uses JWKS keys, so the remote JWKS URL is only
+            // a placeholder and `/api/auth/jwks` is disabled by the plugin.
+            jwks: {
+              remoteUrl: `${authBaseURL}/api/auth/jwks`,
+              keyPairConfig: { alg: "EdDSA" },
+            },
+            jwt: {
+              issuer: "caresync",
+              audience: jwtAudience,
+              expirationTime: "1h",
+              definePayload: ({ user }) => ({
+                email: user.email,
+                role: user.role,
+              }),
+              sign: async (payload, header) => {
+                const token = new SignJWT(payload).setProtectedHeader({
+                  ...header,
+                  alg: "HS256",
+                  typ: "JWT",
+                });
+
+                return await token.sign(jwtSecret);
+              },
+            },
+          }),
+          nextCookies(),
+        ],
         session: {
           expiresIn: 60 * 60 * 24 * 7,
           updateAge: 60 * 60 * 24,

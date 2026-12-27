@@ -35,8 +35,9 @@ const envSchema = z.object({
       "MONGODB_URI must start with mongodb:// or mongodb+srv://",
     ),
   CLIENT_URL: requiredUrl("CLIENT_URL"),
-  AUTH_ISSUER: requiredUrl("AUTH_ISSUER"),
-  JWKS_URL: requiredUrl("JWKS_URL"),
+  JWT_SECRET: z
+    .string({ error: "JWT_SECRET is required" })
+    .min(32, "JWT_SECRET must be at least 32 characters long"),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

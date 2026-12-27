@@ -2,8 +2,7 @@ import { Types } from "mongoose";
 import { AppError } from "../../utils/AppError.js";
 import { PaymentModel, type PaymentDocument } from "./payment.model.js";
 import { SlotModel } from "../slots/slot.model.js";
-import { AppointmentModel, type AppointmentDocument } from "../appointments/appointment.model.js";
-import type { CreatePaymentInput, VerifyPaymentInput } from "./payment.validation.js";
+import { AppointmentModel } from "../appointments/appointment.model.js";
 
 interface InitPaymentReturn {
   paymentId: string;

@@ -2,10 +2,16 @@ import { z } from "zod";
 
 export const roleSchema = z.enum(["patient", "doctor"]);
 
+const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email("Invalid email address"));
+
 export const registerSchema = z
   .object({
     name: z.string().min(2, "Name must be at least 2 characters").trim(),
-    email: z.string().email("Invalid email address").trim().toLowerCase(),
+    email: emailSchema,
     phone: z
       .string()
       .trim()
@@ -84,7 +90,7 @@ export const registerSchema = z
     const fee = Number(data.fee);
     if (
       data.fee === undefined ||
-      data.fee === "" ||
+      data.fee.trim() === "" ||
       Number.isNaN(fee) ||
       fee < 0 ||
       fee > 1_000_000
@@ -118,7 +124,7 @@ export const registerSchema = z
     const experience = Number(data.experience);
     if (
       data.experience === undefined ||
-      data.experience === "" ||
+      data.experience.trim() === "" ||
       !Number.isInteger(experience) ||
       experience < 0 ||
       experience > 70
@@ -132,7 +138,7 @@ export const registerSchema = z
   });
 
 export const loginSchema = z.object({
-  email: z.string().email("Invalid email address").trim().toLowerCase(),
+  email: emailSchema,
   password: z.string().min(1, "Password is required"),
 });
 
