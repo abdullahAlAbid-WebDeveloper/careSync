@@ -9,7 +9,6 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  Loader2,
   LockKeyhole,
   Mail,
   Phone,
@@ -217,14 +216,12 @@ export default function RegisterPage() {
       };
 
       reader.onload = async () => {
-        const dataUrl = reader.result;
-
-        if (typeof dataUrl !== "string") {
+        if (typeof reader.result !== "string") {
           toast.error("Could not read the selected image.");
           return;
         }
 
-        const base64String = dataUrl.split(",")[1];
+        const base64String = reader.result.split(",")[1];
 
         if (!base64String) {
           toast.error("Could not read the selected image.");
@@ -265,7 +262,12 @@ export default function RegisterPage() {
           });
           toast.success("Image uploaded successfully!");
         } catch (error: unknown) {
-          toast.error(getApiErrorMessage(error, "Failed to upload image"));
+          toast.error(
+            getApiErrorMessage(
+              error,
+              "Account created, but your doctor profile could not be saved. Complete it in your dashboard.",
+            ),
+          );
         } finally {
           setIsUploadingImage(false);
         }
@@ -456,55 +458,7 @@ export default function RegisterPage() {
           )}
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2">
-          {ROLE_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            const isSelected = selectedRole === option.value;
-
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => {
-                  setSelectedRole(option.value);
-                  if (option.value === "doctor") {
-                    setDepartmentsLoading(true);
-                    setDepartmentsError(null);
-                  }
-                  form.setValue("role", option.value, {
-                    shouldValidate: true,
-                  });
-                }}
-                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
-                  isSelected
-                    ? "border-teal-500 bg-teal-50 ring-2 ring-teal-500/20"
-                    : "border-slate-200 bg-white hover:border-teal-300"
-                }`}
-              >
-                <span
-                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                    isSelected
-                      ? "bg-teal-600 text-white"
-                      : "bg-slate-100 text-slate-500"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span>
-                  <span className="block text-sm font-semibold text-slate-900">
-                    {option.label}
-                  </span>
-                  <span className="mt-0.5 block text-xs leading-4 text-slate-500">
-                    {option.description}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <input type="hidden" {...form.register("role")} />
-
+        {/* Single role selection - NO DUPLICATE */}
         <div className="space-y-1.5">
           <Label>Register as</Label>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -554,6 +508,7 @@ export default function RegisterPage() {
               );
             })}
           </div>
+          {/* Single hidden input for role - NO DUPLICATE */}
           <input type="hidden" {...form.register("role")} />
         </div>
 
@@ -621,6 +576,7 @@ export default function RegisterPage() {
           Use at least 6 characters with one uppercase and one lowercase letter.
         </p>
 
+        {/* Doctor fields shown ONLY when doctor role is selected */}
         {selectedRole === "doctor" && (
           <>
             <div className="space-y-1.5">
@@ -630,7 +586,7 @@ export default function RegisterPage() {
                   Loading departments...
                 </p>
               ) : departmentsError ? (
-                <p className="text-sm text-red-600">{departmentsError}</p>
+                <p className="text-sm text-red-500">{departmentsError}</p>
               ) : departments.length === 0 ? (
                 <p className="text-sm text-amber-700">
                   No departments are available yet. Ask an admin to create
@@ -653,7 +609,7 @@ export default function RegisterPage() {
                 </select>
               )}
               {form.formState.errors.departmentId && (
-                <p className="text-xs font-medium text-red-600">
+                <p className="text-xs font-medium text-red-500">
                   {form.formState.errors.departmentId.message}
                 </p>
               )}
@@ -676,7 +632,7 @@ export default function RegisterPage() {
                     aria-invalid={!!fieldError}
                   />
                   {fieldError?.message && (
-                    <p className="text-xs font-medium text-red-600">
+                    <p className="text-xs font-medium text-red-500">
                       {fieldError.message}
                     </p>
                   )}
@@ -713,7 +669,7 @@ export default function RegisterPage() {
                   ✕
                 </button>
               </div>
-            )}
+            })
 
             {/* Upload button */}
             <button
@@ -747,7 +703,7 @@ export default function RegisterPage() {
             aria-invalid={!!form.formState.errors.image}
           />
           {form.formState.errors.image && (
-            <p className="text-xs font-medium text-red-600">
+            <p className="text-xs font-medium text-red-500">
               {form.formState.errors.image.message}
             </p>
           )}

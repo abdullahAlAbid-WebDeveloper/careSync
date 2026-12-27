@@ -240,7 +240,7 @@ async function getAppointmentAnalytics(
             },
           ],
         },
-      },
+      ],
     ],
   );
 
@@ -364,6 +364,78 @@ function mergeMonthlyTrends(
   return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 
+// NEW: Operator analytics endpoint - doctor role only
+// Returns: total revenue (paid only), monthly appointment volume, average rating
+async function getOperatorAnalytics(
+  doctorId: Types.ObjectId,
+): Promise<{
+  totalRevenue: number;
+  monthlyVolume: Array<{ month: string; year: number; appointments: number }>;
+  averageRating: number;
+}> {
+  // Get paid revenue from payments collection
+  const [paymentResult] = await PaymentModel.aggregate<{
+    totalRevenue: number;
+  }>([
+    { $match: { doctorId, status: "Paid" } },
+    {
+      $group: {
+        _id: null,
+        totalRevenue: { $sum: "$amount" },
+      },
+    },
+    { $project: { _id: 0, totalRevenue: 1 } },
+  ]);
+
+  // Get monthly appointment volume from appointments collection
+  const [volumeResult] = await AppointmentModel.aggregate<{
+    monthly: Array<{ month: string; year: number; appointments: number }>;
+  }>([
+    { $match: { doctorId, status: { $in: ["pending", "confirmed", "in-progress", "completed"] } } },
+    {
+      $group: {
+        _id: {
+          $dateToString: {
+            format: "%Y-%m",
+            date: "$startAt",
+            timezone: "Asia/Dhaka",
+          },
+        },
+        appointments: { $sum: 1 },
+      },
+    },
+    { $sort: { _id: 1 } },
+    {
+      $project: {
+        _id: 0,
+        month: "$_id",
+        year: { $toInt: { $substrBytes: ["$_id", 0, 4] } },
+        appointments: 1,
+      },
+    },
+  ]);
+
+  // Get average rating from reviews (only for appointments that exist)
+  const [reviewResult] = await ReviewModel.aggregate<{
+    averageRating: number;
+  }>([
+    { $match: { doctorId, appointmentId: { $exists: true } } },
+    {
+      $group: {
+        _id: "$doctorId",
+        averageRating: { $avg: "$rating" },
+      },
+    },
+    { $project: { _id: 0, averageRating: { $round: ["$averageRating", 2] } } },
+  ]);
+
+  return {
+    totalRevenue: paymentResult.totalRevenue ?? 0,
+    monthlyVolume: volumeResult.monthly ?? [],
+    averageRating: reviewResult.averageRating ?? 0,
+  };
+}
+
 export async function getDoctorAnalytics(
   userId: string,
 ): Promise<AnalyticsData> {
@@ -375,6 +447,9 @@ export async function getDoctorAnalytics(
     getReviewAnalytics(profile._id),
   ]);
 
+  // Also get operator analytics
+  const operator = await getOperatorAnalytics(profile._id);
+
   const summary = appointmentResult.summary[0] ?? {
     totalAppointments: 0,
     appointmentsByStatus: EMPTY_STATUS_COUNTS,
@@ -385,8 +460,6 @@ export async function getDoctorAnalytics(
     totalRevenue: 0,
     paidPayments: 0,
   };
-  const averageRating =
-    reviewResult?.averageRating ?? profile.rating ?? 0;
 
   return {
     ...summary,
@@ -406,5 +479,14 @@ export async function getDoctorAnalytics(
       ...EMPTY_RATING_DISTRIBUTION,
       ...(reviewResult?.distribution ?? {}),
     },
+    // Include operator analytics data
+    totalRevenue: operator.totalRevenue,
+    monthlyTrends: operator.monthlyVolume.map((vm) => ({
+      month: vm.month,
+      year: vm.year,
+      appointments: vm.appointments,
+      revenue: 0, // Will be filled by merge if needed
+    })),
+    averageRating: operator.averageRating,
   };
 }

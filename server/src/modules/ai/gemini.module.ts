@@ -20,3 +20,50 @@ export function isSafeQuery(query: string): boolean {
 export function getEmergencyGuidance(): string {
   return "If you are experiencing a medical emergency, please call 999 (or your local emergency number) immediately. If you are feeling overwhelmed or in crisis, reach out to a trusted person or mental health professional for support.";
 }
+
+// NEW: Gemini API call function - reads model from env
+export interface GeminiResponse {
+  text: string;
+}
+
+export function getGeminiResponse(
+  apiKey: string,
+  prompt: string,
+  systemInstruction?: string,
+): Promise<GeminiResponse> {
+  // Read model name from environment, default to gemini-3.8-flash
+  const modelName = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  
+  // Current Gemini API v1beta format: models/{modelName}:generateContent
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+  
+  const payload = {
+    systemInstruction,
+    contents: [{
+      parts: [{ text: prompt }]
+    }]
+  };
+  
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
+  }
+  
+  const data = await response.json();
+  
+  if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
+    throw new Error("Gemini API returned no valid response");
+  }
+  
+  const text = data.candidates[0].content.parts[0].text;
+  
+  return { text };
+}
