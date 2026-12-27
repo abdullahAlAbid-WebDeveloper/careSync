@@ -36,3 +36,16 @@ export const queryInteger = (options: {
       : z.number().int().min(options.min).max(options.max)
     ).default(options.defaultValue),
   );
+
+export const optionalQueryInteger = (options: {
+  min: number;
+  max?: number;
+}) =>
+  z.preprocess(
+    (value) =>
+      value === undefined || value === "" ? undefined : parseNumericInput(value),
+    (options.max === undefined
+      ? z.number().int().min(options.min)
+      : z.number().int().min(options.min).max(options.max)
+    ).optional(),
+  );

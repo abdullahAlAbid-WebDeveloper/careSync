@@ -30,7 +30,12 @@ export const getDoctors = async (
 
   res.status(200).json({
     success: true,
-    data,
+    data: {
+      ...data,
+      page: data.pagination.page,
+      totalPages: data.pagination.totalPages,
+      total: data.pagination.total,
+    },
     message: "Doctors retrieved",
   });
 };

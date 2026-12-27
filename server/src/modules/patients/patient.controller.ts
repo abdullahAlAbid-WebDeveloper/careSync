@@ -3,18 +3,23 @@ import { AppError } from "../../utils/AppError.js";
 import { idParamSchema } from "../../utils/validation.js";
 import {
   cancelPatientPendingAppointment,
+  cancelPatientPayment,
   getPatientAppointments,
+  getPatientClinicalRecord,
+  getPatientClinicalRecords,
   getPatientPaymentReceipt,
   getPatientPayments,
-  getSavedDoctors,
   getPatientProfile,
+  getSavedDoctors,
   removeSavedDoctor,
   saveDoctor,
   updatePatientProfile,
 } from "./patient.service.js";
 import {
+  patientClinicalRecordParamsSchema,
   patientListQuerySchema,
   patientPaymentParamsSchema,
+  patientProfileUpdateSchema,
   savedDoctorParamsSchema,
   saveDoctorSchema,
 } from "./patient.validation.js";
@@ -82,6 +87,20 @@ export const getPatientPaymentReceiptHandler = async (
   });
 };
 
+export const cancelPatientPaymentHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { paymentId } = patientPaymentParamsSchema.parse(req.params);
+  const data = await cancelPatientPayment(requireUserId(req), paymentId);
+
+  res.status(200).json({
+    success: true,
+    data,
+    message: "Payment and appointment cancelled successfully",
+  });
+};
+
 export const getSavedDoctorsHandler = async (
   req: Request,
   res: Response,
@@ -130,17 +149,9 @@ export const getPatientProfileHandler = async (
 ): Promise<void> => {
   const data = await getPatientProfile(requireUserId(req));
 
-  if (!data.success) {
-    res.status(400).json({
-      success: false,
-      message: data.message || "Failed to retrieve profile",
-    });
-    return;
-  }
-
   res.status(200).json({
     success: true,
-    data: data.data,
+    data,
     message: "Patient profile retrieved",
   });
 };
@@ -149,19 +160,40 @@ export const updatePatientProfileHandler = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const data = await updatePatientProfile(requireUserId(req), req.body);
-
-  if (!data.success) {
-    res.status(400).json({
-      success: false,
-      message: data.message || "Failed to update profile",
-    });
-    return;
-  }
+  const input = patientProfileUpdateSchema.parse(req.body);
+  const data = await updatePatientProfile(requireUserId(req), input);
 
   res.status(200).json({
     success: true,
-    data: data.data,
+    data,
     message: "Patient profile updated",
+  });
+};
+
+export const getPatientClinicalRecordsHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const query = patientListQuerySchema.parse(req.query);
+  const data = await getPatientClinicalRecords(requireUserId(req), query);
+
+  res.status(200).json({
+    success: true,
+    data,
+    message: "Clinical records retrieved",
+  });
+};
+
+export const getPatientClinicalRecordHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { appointmentId } = patientClinicalRecordParamsSchema.parse(req.params);
+  const data = await getPatientClinicalRecord(requireUserId(req), appointmentId);
+
+  res.status(200).json({
+    success: true,
+    data,
+    message: "Clinical record retrieved",
   });
 };

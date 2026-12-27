@@ -1,0 +1,28 @@
+{
+  "tasks": [
+    {
+      "id": "batch1",
+      "title": "Batch 1: Payments, booking and cancellation",
+      "status": "in_progress",
+      "description": "Secure payment endpoints, fees from DB, pending appointment + Unpaid payment + atomic slot hold, expiry handling, partial unique active-booking index, Asia/Dhaka date/time handling, SSLCommerz integration, release holds, patient cancel endpoint, real payments with receipts, admin transactions on real payments, concurrency and replay tests, SQL-less slot overlap validation"
+    },
+    {
+      "id": "batch2",
+      "title": "Batch 2: Doctors, analytics, reviews and clinical flows",
+      "status": "pending",
+      "description": "Fix /api/doctors search with required params, escaped regex, approved/active filtering, server pagination, limit cap 50, public /doctors listing page, reviews model/module, fix doctor analytics with MongoDB $match/$group/$project, fix admin top-specialty and revenue reporting, fix doctor profile lifecycle, verify/fix doctor slot CRUD, queue transitions, prescriptions/notes, patient access to prescriptions"
+    },
+    {
+      "id": "batch3",
+      "title": "Batch 3: AI assistant, public pages and profile",
+      "status": "pending",
+      "description": "Add server-only Gemini ai module with zod validation, rate limiting, emergency guidance (999), safe untrusted-input handling, real approved doctor suggestions and disclaimer, Add /assistant chat UI with loading/error/empty states, Add /about, /contact, /how-it-works and contact ticket API with validation, Add profile avatar upload through existing server-side ImgBB route, Audit navbar/footer links and ensure the X brand SVG is used"
+    },
+    {
+      "id": "batch4",
+      "title": "Batch 4: Auth guards, registration, seed, cleanup and docs",
+      "status": "pending",
+      "description": "Complete role/ownership protection on patient, appointment, slot and admin routes, Add client/proxy.ts route guard and ensure private pages retain session on refresh, Fix duplicate registration role selector and align password validation on client/server, Add server/scripts/seed.ts creating Admin, Doctor and Patient accounts plus realistic sample data, without allowing admin through public signup, Update README, docs/API.md and .env.example files to match HS256 JWT_SECRET setup, Investigate and remove only confirmed stale files/folders, Fix existing <img> lint warning"
+    }
+  ]
+}

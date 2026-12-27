@@ -10,6 +10,7 @@ interface ProfileRecord {
   email: string;
   role?: Role;
   status?: UserStatus;
+  image?: string;
   phone?: string;
   bio?: string;
 }
@@ -21,6 +22,7 @@ function toAuthenticatedUser(user: ProfileRecord): AuthenticatedUser {
     email: user.email,
     role: (user.role ?? "patient") as Role,
     status: (user.status ?? "active") as UserStatus,
+    ...(user.image ? { image: user.image } : {}),
     ...(user.phone ? { phone: user.phone } : {}),
     ...(user.bio ? { bio: user.bio } : {}),
   };
@@ -49,6 +51,7 @@ export async function updateMyProfile(
   const update: Record<string, string> = {};
 
   if (input.name !== undefined) update.name = input.name;
+  if (input.image !== undefined) update.image = input.image;
   if (input.phone !== undefined) update.phone = input.phone;
   if (input.bio !== undefined) update.bio = input.bio;
 

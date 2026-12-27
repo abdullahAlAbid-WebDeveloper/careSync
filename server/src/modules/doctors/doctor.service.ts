@@ -222,6 +222,21 @@ const doctorSortStages: Record<
   name_asc: { "user.name": 1, _id: 1 },
 };
 
+function buildDoctorsPagination(query: ListDoctorsQuery): PaginationDto {
+  const limit = query.limit;
+  const skip = query.skip ?? (query.page - 1) * limit;
+  const page =
+    query.skip === undefined ? query.page : Math.floor(query.skip / limit) + 1;
+
+  return {
+    total: 0,
+    page,
+    limit,
+    totalPages: 0,
+    skip,
+  };
+}
+
 export async function getPublicDoctorById(
   doctorId: string,
 ): Promise<PublicDoctorDto> {
@@ -269,13 +284,11 @@ export async function listPublicDoctors(query: ListDoctorsQuery): Promise<{
   doctors: PublicDoctorDto[];
   pagination: PaginationDto;
 }> {
-  const page = Math.floor(query.skip / query.limit) + 1;
+  const pagination = buildDoctorsPagination(query);
   const emptyPagination: PaginationDto = {
+    ...pagination,
     total: 0,
-    page,
-    limit: query.limit,
     totalPages: 0,
-    skip: query.skip,
   };
 
   let departmentId: Types.ObjectId | null | undefined;
@@ -313,12 +326,47 @@ export async function listPublicDoctors(query: ListDoctorsQuery): Promise<{
     "user.role": "doctor",
   };
 
-  if (query.name) {
-    userMatch["user.name"] = {
-      $regex: escapeRegex(query.name),
-      $options: "i",
-    };
-  }
+  const searchTerm = query.search ?? query.name;
+  const searchMatch: Record<string, unknown> | null = searchTerm
+    ? {
+        $or: [
+          {
+            "user.name": {
+              $regex: escapeRegex(searchTerm),
+              $options: "i",
+            },
+          },
+          {
+            specialty: {
+              $regex: escapeRegex(searchTerm),
+              $options: "i",
+            },
+          },
+          {
+            clinic: {
+              $regex: escapeRegex(searchTerm),
+              $options: "i",
+            },
+          },
+          {
+            location: {
+              $regex: escapeRegex(searchTerm),
+              $options: "i",
+            },
+          },
+          {
+            "department.name": {
+              $regex: escapeRegex(searchTerm),
+              $options: "i",
+            },
+          },
+        ],
+      }
+    : null;
+
+  const searchStages: PipelineStage[] = searchMatch
+    ? [{ $match: searchMatch }]
+    : [];
 
   const pipeline: PipelineStage[] = [
     { $match: profileMatch },
@@ -341,10 +389,11 @@ export async function listPublicDoctors(query: ListDoctorsQuery): Promise<{
       },
     },
     { $unwind: { path: "$department", preserveNullAndEmptyArrays: true } },
+    ...searchStages,
     { $sort: doctorSortStages[query.sort] },
     {
       $facet: {
-        items: [{ $skip: query.skip }, { $limit: query.limit }],
+        items: [{ $skip: pagination.skip }, { $limit: query.limit }],
         total: [{ $count: "count" }],
       },
     },
@@ -376,11 +425,9 @@ export async function listPublicDoctors(query: ListDoctorsQuery): Promise<{
   return {
     doctors,
     pagination: {
+      ...pagination,
       total,
-      page,
-      limit: query.limit,
       totalPages: Math.ceil(total / query.limit),
-      skip: query.skip,
     },
   };
 }

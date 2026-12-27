@@ -19,10 +19,15 @@ import {
   type PaymentDocument,
   type PaymentStatus,
 } from "../payments/payment.model.js";
-import { UserModel, type UserDocument } from "../users/user.model.js";
 import {
-  patientProfileUpdateSchema,
-  type SaveDoctorInput,
+  PrescriptionModel,
+  type PrescriptionDocument,
+} from "../prescriptions/prescription.model.js";
+import { ReviewModel, type ReviewDocument } from "../reviews/review.model.js";
+import { UserModel, type UserDocument } from "../users/user.model.js";
+import type {
+  PatientProfileUpdateInput,
+  SaveDoctorInput,
 } from "./patient.validation.js";
 import {
   SavedDoctorModel,
@@ -33,6 +38,8 @@ type DoctorProfileRecord = DoctorProfileDocument & { _id: Types.ObjectId };
 type UserRecord = UserDocument & { _id: Types.ObjectId };
 type SavedDoctorRecord = SavedDoctorDocument & { _id: Types.ObjectId };
 type PaymentRecord = PaymentDocument & { _id: Types.ObjectId };
+type PrescriptionRecord = PrescriptionDocument & { _id: Types.ObjectId };
+type ReviewRecord = ReviewDocument & { _id: Types.ObjectId };
 type DepartmentRecord = { _id: Types.ObjectId; name: string };
 
 interface SavedDoctorFacetResult {
@@ -69,6 +76,13 @@ interface Pagination {
   skip: number;
 }
 
+export interface PatientAppointmentReview {
+  id: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
 export interface PatientAppointments {
   appointments: Array<{
     id: string;
@@ -80,7 +94,46 @@ export interface PatientAppointments {
     mode: "online" | "in-person";
     status: AppointmentStatus;
     fee: number;
+    review: PatientAppointmentReview | null;
   }>;
+  pagination: Pagination;
+}
+
+export interface PatientMedicineDto {
+  name: string;
+  dose: string;
+  frequency: string;
+  duration: string;
+}
+
+export interface PatientPrescriptionDto {
+  id: string;
+  diagnosis: string;
+  medicines: PatientMedicineDto[];
+  notes: string | null;
+  issuedAt: string;
+}
+
+export interface PatientClinicalRecord {
+  appointmentId: string;
+  doctorId: string;
+  doctorName: string;
+  clinic: string;
+  startAt: string;
+  startAtDhaka: string;
+  endAt: string;
+  endAtDhaka: string;
+  mode: "online" | "in-person";
+  status: AppointmentStatus;
+  attendance: "pending" | "present" | "absent";
+  fee: number;
+  symptoms: string | null;
+  consultationNotes: string | null;
+  prescription: PatientPrescriptionDto | null;
+}
+
+export interface PatientClinicalRecords {
+  records: PatientClinicalRecord[];
   pagination: Pagination;
 }
 
@@ -151,15 +204,12 @@ export interface SaveDoctorResult {
 export interface UserProfile {
   name: string;
   email: string;
+  image: string;
   phone: string;
   bio: string;
 }
 
-export interface ProfileUpdateInput {
-  name?: string;
-  phone?: string;
-  bio?: string;
-}
+export type ProfileUpdateInput = PatientProfileUpdateInput;
 
 function buildPagination(
   total: number,
@@ -188,12 +238,14 @@ async function requirePatient(userId: string) {
 function toUserProfile(profile: {
   name: string;
   email: string;
+  image?: string;
   phone?: string;
   bio?: string;
 }): UserProfile {
   return {
     name: profile.name,
     email: profile.email,
+    image: profile.image ?? "",
     phone: profile.phone ?? "",
     bio: profile.bio ?? "",
   };
@@ -218,6 +270,27 @@ export async function getPatientAppointments(
     AppointmentModel.countDocuments({ patientId: userId }),
   ]);
 
+  const appointmentIds = appointments.map((appointment) => appointment._id);
+  const reviews =
+    appointmentIds.length > 0
+      ? await ReviewModel.find({
+          appointmentId: { $in: appointmentIds },
+          patientId: new Types.ObjectId(userId),
+        }).lean<ReviewRecord[]>()
+      : [];
+  const reviewByAppointment = new Map(
+    reviews.map((review) => [
+      review.appointmentId.toString(),
+      {
+        id: review._id.toString(),
+        rating: review.rating,
+        comment: review.comment ?? null,
+        createdAt:
+          review.createdAt?.toISOString() ?? new Date().toISOString(),
+      },
+    ]),
+  );
+
   return {
     appointments: appointments.map((appointment) => ({
       id: appointment._id.toString(),
@@ -229,9 +302,138 @@ export async function getPatientAppointments(
       mode: appointment.mode,
       status: appointment.status,
       fee: appointment.fee,
+      review: reviewByAppointment.get(appointment._id.toString()) ?? null,
     })),
     pagination: buildPagination(total, skip, limit),
   };
+}
+
+function serializePatientPrescription(
+  prescription: PrescriptionRecord,
+): PatientPrescriptionDto {
+  return {
+    id: prescription._id.toString(),
+    diagnosis: prescription.diagnosis,
+    medicines: prescription.medicines.map((medicine) => ({
+      name: medicine.name,
+      dose: medicine.dose,
+      frequency: medicine.frequency,
+      duration: medicine.duration,
+    })),
+    notes: prescription.notes ?? null,
+    issuedAt: prescription.issuedAt.toISOString(),
+  };
+}
+
+function serializeClinicalRecord(
+  appointment: {
+    _id: Types.ObjectId;
+    doctorId: Types.ObjectId;
+    doctorName: string;
+    clinic: string;
+    startAt: Date;
+    endAt: Date;
+    mode: "online" | "in-person";
+    status: AppointmentStatus;
+    attendance?: "pending" | "present" | "absent";
+    fee: number;
+    symptoms?: string;
+    consultationNotes?: string;
+  },
+  prescription: PrescriptionRecord | null,
+): PatientClinicalRecord {
+  return {
+    appointmentId: appointment._id.toString(),
+    doctorId: appointment.doctorId.toString(),
+    doctorName: appointment.doctorName,
+    clinic: appointment.clinic,
+    startAt: appointment.startAt.toISOString(),
+    startAtDhaka: formatDhakaDateTime(appointment.startAt),
+    endAt: appointment.endAt.toISOString(),
+    endAtDhaka: formatDhakaDateTime(appointment.endAt),
+    mode: appointment.mode,
+    status: appointment.status,
+    attendance: appointment.attendance ?? "pending",
+    fee: appointment.fee,
+    symptoms: appointment.symptoms ?? null,
+    consultationNotes: appointment.consultationNotes ?? null,
+    prescription: prescription
+      ? serializePatientPrescription(prescription)
+      : null,
+  };
+}
+
+export async function getPatientClinicalRecords(
+  userId: string,
+  query?: { skip?: number; limit?: number },
+): Promise<PatientClinicalRecords> {
+  const skip = query?.skip ?? 0;
+  const limit = query?.limit ?? 10;
+
+  await requirePatient(userId);
+
+  const filter: {
+    patientId: Types.ObjectId;
+    status: { $in: AppointmentStatus[] };
+  } = {
+    patientId: new Types.ObjectId(userId),
+    status: { $in: ["in-progress", "completed"] },
+  };
+
+  const [appointments, total] = await Promise.all([
+    AppointmentModel.find(filter)
+      .sort({ startAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    AppointmentModel.countDocuments(filter),
+  ]);
+
+  const appointmentIds = appointments.map((appointment) => appointment._id);
+  const prescriptions =
+    appointmentIds.length > 0
+      ? await PrescriptionModel.find({
+          appointmentId: { $in: appointmentIds },
+        }).lean<PrescriptionRecord[]>()
+      : [];
+  const prescriptionByAppointment = new Map(
+    prescriptions.map((prescription) => [
+      prescription.appointmentId.toString(),
+      prescription,
+    ]),
+  );
+
+  return {
+    records: appointments.map((appointment) =>
+      serializeClinicalRecord(
+        appointment,
+        prescriptionByAppointment.get(appointment._id.toString()) ?? null,
+      ),
+    ),
+    pagination: buildPagination(total, skip, limit),
+  };
+}
+
+export async function getPatientClinicalRecord(
+  userId: string,
+  appointmentId: string,
+): Promise<PatientClinicalRecord> {
+  await requirePatient(userId);
+
+  const appointment = await AppointmentModel.findOne({
+    _id: appointmentId,
+    patientId: new Types.ObjectId(userId),
+  }).lean();
+
+  if (!appointment) {
+    throw new AppError("Appointment not found", 404);
+  }
+
+  const prescription = await PrescriptionModel.findOne({
+    appointmentId: appointment._id,
+  }).lean<PrescriptionRecord | null>();
+
+  return serializeClinicalRecord(appointment, prescription);
 }
 
 function toPatientPaymentStatus(status: PaymentStatus): PatientPaymentStatus {
@@ -354,6 +556,62 @@ export async function cancelPatientPendingAppointment(
   await releaseHeldSlot(existing.slotId);
 
   return { id: existing._id.toString(), status: "cancelled" };
+}
+
+export async function cancelPatientPayment(
+  userId: string,
+  paymentId: string,
+): Promise<{ id: string; status: "cancelled"; appointmentId: string }> {
+  await requirePatient(userId);
+  await releaseExpiredHolds();
+
+  const patientObjectId = new Types.ObjectId(userId);
+  const payment = await PaymentModel.findOne({
+    _id: paymentId,
+    patientId: patientObjectId,
+  }).lean<PaymentRecord | null>();
+
+  if (!payment) {
+    throw new AppError("Payment record not found", 404);
+  }
+
+  if (payment.status !== "Unpaid") {
+    throw new AppError("Only unpaid payments can be cancelled", 400);
+  }
+
+  // Cancel the payment and associated appointment atomically
+  const [cancelledPayment, cancelledAppointment] = await Promise.all([
+    PaymentModel.findOneAndUpdate(
+      { _id: payment._id, status: "Unpaid" },
+      { $set: { status: "Cancelled" } },
+      { returnDocument: "after" },
+    ).lean<PaymentRecord | null>(),
+
+    AppointmentModel.findOneAndUpdate(
+      { _id: payment.appointmentId, status: "pending" },
+      { $set: { status: "cancelled" } },
+      { returnDocument: "after" },
+    ).lean<AppointmentDocument | null>(),
+  ]);
+
+  if (!cancelledAppointment) {
+    // Attempt to restore payment state if appointment not found/cancelled
+    if (cancelledPayment) {
+      await PaymentModel.updateOne(
+        { _id: cancelledPayment._id, status: "Cancelled" },
+        { $set: { status: "Unpaid" } },
+      );
+    }
+    throw new AppError("Appointment not found or already cancelled", 404);
+  }
+
+  await releaseHeldSlot(cancelledPayment.slotId);
+
+  return {
+    id: cancelledPayment._id.toString(),
+    status: "cancelled",
+    appointmentId: cancelledAppointment._id.toString(),
+  };
 }
 
 export async function getPatientPaymentReceipt(
@@ -617,50 +875,41 @@ export async function removeSavedDoctor(
 
 export async function getPatientProfile(
   userId: string,
-): Promise<{ success: boolean; data?: UserProfile; message?: string }> {
+): Promise<UserProfile> {
   const profile = await UserModel.findById(userId).lean();
 
-  if (!profile || profile.role !== "patient") {
-    return { success: false, message: "User is not a patient" };
+  if (!profile) {
+    throw new AppError("User not found", 404);
   }
 
-  return {
-    success: true,
-    data: toUserProfile(profile),
-  };
+  if (profile.role !== "patient") {
+    throw new AppError("User is not a patient", 403);
+  }
+
+  return toUserProfile(profile);
 }
 
 export async function updatePatientProfile(
   userId: string,
   data: ProfileUpdateInput,
-): Promise<{ success: boolean; data?: UserProfile; message?: string }> {
-  // Parse and validate using zod - only allow name, phone, bio
-  const result = patientProfileUpdateSchema.safeParse(data);
-
-  if (!result.success) {
-    return {
-      success: false,
-      message: result.error.issues[0]?.message ?? "Invalid input data",
-    };
-  }
-
-  // Check ownership/role before modifying anything
+): Promise<UserProfile> {
+  // Ownership/role check before modifying anything. Role, status, email and
+  // userId are never updated from the request.
   const existing = await UserModel.findById(userId).lean();
 
   if (!existing) {
-    return { success: false, message: "User not found" };
+    throw new AppError("User not found", 404);
   }
 
   if (existing.role !== "patient") {
-    return { success: false, message: "User is not a patient" };
+    throw new AppError("User is not a patient", 403);
   }
 
-  // Only allow name, phone, and bio to be updated
-  // role, status, email, and userId are never updated from the request
   const allowedUpdates: Record<string, string> = {};
-  if (result.data.name !== undefined) allowedUpdates.name = result.data.name;
-  if (result.data.phone !== undefined) allowedUpdates.phone = result.data.phone;
-  if (result.data.bio !== undefined) allowedUpdates.bio = result.data.bio;
+  if (data.name !== undefined) allowedUpdates.name = data.name;
+  if (data.phone !== undefined) allowedUpdates.phone = data.phone;
+  if (data.bio !== undefined) allowedUpdates.bio = data.bio;
+  if (data.image !== undefined) allowedUpdates.image = data.image;
 
   const profile = await UserModel.findByIdAndUpdate(
     userId,
@@ -669,11 +918,8 @@ export async function updatePatientProfile(
   ).lean();
 
   if (!profile) {
-    return { success: false, message: "User not found" };
+    throw new AppError("User not found", 404);
   }
 
-  return {
-    success: true,
-    data: toUserProfile(profile),
-  };
+  return toUserProfile(profile);
 }

@@ -3,14 +3,17 @@ import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import {
   cancelPatientAppointmentHandler,
   getPatientAppointmentsHandler,
+  getPatientClinicalRecordHandler,
+  getPatientClinicalRecordsHandler,
   getPatientPaymentReceiptHandler,
   getPatientPaymentsHandler,
-  getSavedDoctorsHandler,
   getPatientProfileHandler,
+  getSavedDoctorsHandler,
   removeSavedDoctorHandler,
   saveDoctorHandler,
   updatePatientProfileHandler,
 } from "./patient.controller.js";
+import { createReviewHandler } from "../reviews/review.controller.js";
 
 const patientRouter = Router();
 
@@ -22,7 +25,17 @@ patientRouter.post(
   "/appointments/:id/cancel",
   cancelPatientAppointmentHandler,
 );
+patientRouter.post("/appointments/:id/review", createReviewHandler);
+patientRouter.get("/prescriptions", getPatientClinicalRecordsHandler);
+patientRouter.get(
+  "/prescriptions/:appointmentId",
+  getPatientClinicalRecordHandler,
+);
 patientRouter.get("/payments", getPatientPaymentsHandler);
+patientRouter.post(
+  "/payments/:paymentId/cancel",
+  cancelPatientPaymentHandler,
+);
 patientRouter.get(
   "/payments/:paymentId/receipt",
   getPatientPaymentReceiptHandler,

@@ -20,6 +20,10 @@ export const patientPaymentParamsSchema = z.object({
   paymentId: objectIdSchema,
 });
 
+export const patientClinicalRecordParamsSchema = z.object({
+  appointmentId: objectIdSchema,
+});
+
 export type SaveDoctorInput = z.infer<typeof saveDoctorSchema>;
 
 export const patientProfileUpdateSchema = z
@@ -40,8 +44,18 @@ export const patientProfileUpdateSchema = z
       .trim()
       .max(500, "Bio must be 500 characters or fewer")
       .optional(),
+    image: z
+      .string()
+      .trim()
+      .url("Enter a valid image URL")
+      .max(2048, "Image URL is too long")
+      .optional(),
   })
   .strict()
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: "At least one profile field is required",
   });
+
+export type PatientProfileUpdateInput = z.infer<
+  typeof patientProfileUpdateSchema
+>;

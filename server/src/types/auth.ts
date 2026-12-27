@@ -10,6 +10,7 @@ export interface AuthenticatedUser {
   email: string;
   role: Role;
   status: UserStatus;
+  image?: string;
   phone?: string;
   bio?: string;
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   objectIdSchema,
+  optionalQueryInteger,
   optionalQueryNumber,
   parseNumericInput,
   queryInteger,
@@ -43,6 +44,8 @@ export const listDoctorsQuerySchema = z
     minFee: optionalQueryNumber({ max: 1_000_000 }),
     maxFee: optionalQueryNumber({ max: 1_000_000 }),
     location: z.string().trim().min(1).max(150).optional(),
+    search: z.string().trim().min(1).max(150).optional(),
+    // Legacy alias kept for older clients; prefer `search`.
     name: z.string().trim().min(1).max(150).optional(),
     sort: z
       .enum([
@@ -53,7 +56,9 @@ export const listDoctorsQuerySchema = z
         "name_asc",
       ])
       .default("rating_desc"),
-    skip: queryInteger({ defaultValue: 0, min: 0 }),
+    page: queryInteger({ defaultValue: 1, min: 1 }),
+    // Legacy offset kept for older clients; prefer `page`.
+    skip: optionalQueryInteger({ min: 0 }),
     limit: queryInteger({ defaultValue: 10, min: 1, max: 50 }),
   })
   .superRefine((query, ctx) => {

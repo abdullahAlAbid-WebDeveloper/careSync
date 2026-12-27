@@ -6,6 +6,10 @@ import {
 } from "../appointments/appointment.controller.js";
 import { getDoctorSlotsHandler } from "../slots/slot.controller.js";
 import {
+  getMyDoctorReviewsHandler,
+  getPublicDoctorReviewsHandler,
+} from "../reviews/review.controller.js";
+import {
   createMyProfile,
   getDoctorById,
   getDoctors,
@@ -48,9 +52,16 @@ doctorRouter.patch(
   requireRole("doctor"),
   updateDoctorQueueEntryHandler,
 );
+doctorRouter.get(
+  "/me/reviews",
+  requireAuth,
+  requireRole("doctor"),
+  getMyDoctorReviewsHandler,
+);
 doctorRouter.use("/me/prescriptions", prescriptionsRouter);
 
 doctorRouter.get("/:doctorId/slots", getDoctorSlotsHandler);
+doctorRouter.get("/:doctorId/reviews", getPublicDoctorReviewsHandler);
 doctorRouter.get("/:doctorId", getDoctorById);
 
 export default doctorRouter;

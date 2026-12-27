@@ -20,5 +20,10 @@ export const sslCallbackBodySchema = z
   })
   .passthrough();
 
+export const patientCancelSchema = z.object({
+  appointmentId: objectIdSchema,
+});
+
 export type InitiatePaymentInput = z.infer<typeof initiatePaymentSchema>;
 export type SslCallbackBody = z.infer<typeof sslCallbackBodySchema>;
+export type PatientCancelInput = z.infer<typeof patientCancelSchema>;

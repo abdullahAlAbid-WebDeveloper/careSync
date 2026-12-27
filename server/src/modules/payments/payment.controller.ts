@@ -10,6 +10,7 @@ import {
   initiatePaymentSchema,
   paymentIdParamSchema,
   sslCallbackBodySchema,
+  patientCancelSchema,
 } from "./payment.validation.js";
 
 function requireUser(req: Request) {
@@ -49,6 +50,44 @@ export const getPaymentStatusHandler = async (
     success: true,
     data: result,
     message: "Payment status retrieved",
+  });
+};
+
+export const patientCancelPaymentHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const user = requireUser(req);
+  const input = patientCancelSchema.parse(req.body);
+
+  const patientId = new Types.ObjectId(user.id);
+  const payment = await PaymentModel.findOne({
+    appointmentId: input.appointmentId,
+    patientId,
+  }).lean<PaymentRecord | null>();
+
+  if (!payment) {
+    throw new AppError("Payment record not found", 404);
+  }
+
+  if (payment.patientId.toString() !== user.id) {
+    throw new AppError("Not authorized to cancel this payment", 403);
+  }
+
+  if (payment.status !== "Unpaid") {
+    throw new AppError("Only unpaid payments can be cancelled", 400);
+  }
+
+  await cancelUnpaidPayment(payment, "Cancelled");
+
+  res.status(200).json({
+    success: true,
+    data: {
+      paymentId: payment._id.toString(),
+      appointmentId: payment.appointmentId.toString(),
+      status: "cancelled",
+    },
+    message: "Payment and appointment cancelled successfully",
   });
 };
 

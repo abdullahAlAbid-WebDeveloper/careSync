@@ -31,4 +31,12 @@ paymentsRouter.post("/fail", sslFailHandler);
 paymentsRouter.post("/cancel", sslCancelHandler);
 paymentsRouter.post("/ipn", sslIpnHandler);
 
+// Patient-initiated cancellation endpoint
+paymentsRouter.post(
+  "/patient-cancel",
+  requireAuth,
+  requireRole("patient"),
+  patientCancelHandler,
+);
+
 export default paymentsRouter;

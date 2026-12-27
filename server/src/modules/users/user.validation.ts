@@ -18,6 +18,12 @@ export const updateProfileSchema = z
       .trim()
       .max(500, "Bio must be 500 characters or fewer")
       .optional(),
+    image: z
+      .string()
+      .trim()
+      .url("Enter a valid image URL")
+      .max(2048, "Image URL is too long")
+      .optional(),
   })
   .strict()
   .refine((data) => Object.values(data).some((value) => value !== undefined), {

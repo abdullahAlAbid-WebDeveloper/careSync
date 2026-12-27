@@ -3,6 +3,7 @@ import {
   AppointmentModel,
 } from "../modules/appointments/appointment.model.js";
 import { PaymentModel } from "../modules/payments/payment.model.js";
+import { ReviewModel } from "../modules/reviews/review.model.js";
 
 function isDuplicateKeyError(error: unknown): boolean {
   return (
@@ -101,6 +102,27 @@ export async function syncDatabaseIndexes(): Promise<void> {
       if (!isIndexConflict(error)) throw error;
       await payments.dropIndex(index.options.name);
       await payments.createIndex(index.key, index.options);
+    }
+  }
+
+  const reviews = ReviewModel.collection;
+  const reviewIndexes: Array<{
+    key: Record<string, 1 | -1>;
+    options: { name: string; unique?: boolean };
+  }> = [
+    { key: { appointmentId: 1 }, options: { name: "appointmentId_1", unique: true } },
+    { key: { patientId: 1 }, options: { name: "patientId_1" } },
+    { key: { doctorId: 1 }, options: { name: "doctorId_1" } },
+    { key: { doctorId: 1, createdAt: -1 }, options: { name: "doctorId_1_createdAt_-1" } },
+  ];
+
+  for (const index of reviewIndexes) {
+    try {
+      await reviews.createIndex(index.key, index.options);
+    } catch (error) {
+      if (!isIndexConflict(error)) throw error;
+      await reviews.dropIndex(index.options.name);
+      await reviews.createIndex(index.key, index.options);
     }
   }
 }
