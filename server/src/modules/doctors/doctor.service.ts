@@ -223,7 +223,7 @@ const doctorSortStages: Record<
 };
 
 function buildDoctorsPagination(query: ListDoctorsQuery): PaginationDto {
-  const limit = query.limit;
+  const limit = Math.min(query.limit ?? 50, 50); // Cap at 50
   const skip = query.skip ?? (query.page - 1) * limit;
   const page =
     query.skip === undefined ? query.page : Math.floor(query.skip / limit) + 1;
