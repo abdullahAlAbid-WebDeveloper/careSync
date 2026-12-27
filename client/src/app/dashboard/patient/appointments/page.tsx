@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, Stethoscope } from "lucide-react";
 
+import { cancelAppointment } from "@/actions/patient-actions";
 import { Button } from "@/components/ui/button";
 import {
   fetchMyAppointments,
@@ -24,6 +25,8 @@ export default function PatientAppointmentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,6 +35,7 @@ export default function PatientAppointmentsPage() {
       .then((data) => {
         if (cancelled) return;
         setAppointments(data.appointments);
+        setError(null);
       })
       .catch((caughtError: unknown) => {
         if (cancelled) return;
@@ -54,6 +58,30 @@ export default function PatientAppointmentsPage() {
     setLoading(true);
     setError(null);
     setReloadKey((key) => key + 1);
+  }
+
+  function closeCancelDialog() {
+    if (cancelling) return;
+    setCancelTarget(null);
+  }
+
+  async function handleConfirmCancel() {
+    if (!cancelTarget) return;
+
+    setCancelling(true);
+    const ok = await cancelAppointment(cancelTarget.id);
+    setCancelling(false);
+
+    if (ok) {
+      setCancelTarget(null);
+      setAppointments((current) =>
+        current.map((appointment) =>
+          appointment.id === cancelTarget.id
+            ? { ...appointment, status: "cancelled" }
+            : appointment,
+        ),
+      );
+    }
   }
 
   if (loading) {
@@ -173,10 +201,73 @@ export default function PatientAppointmentsPage() {
                     {appointment.fee} BDT ·{" "}
                     {appointment.mode === "online" ? "Online" : "In-person"}
                   </span>
+                  {appointment.status === "pending" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="text-red-600"
+                      onClick={() => setCancelTarget(appointment)}
+                    >
+                      Cancel pending
+                    </Button>
+                  )}
                 </div>
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {cancelTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-patient-appointment-title"
+        >
+          <button
+            type="button"
+            aria-label="Close dialog"
+            onClick={closeCancelDialog}
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+            <h3
+              id="cancel-patient-appointment-title"
+              className="text-lg font-semibold text-slate-900"
+            >
+              Cancel pending appointment
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Cancel your unpaid appointment with{" "}
+              <span className="font-medium text-slate-800">
+                {cancelTarget.doctorName}
+              </span>{" "}
+              on {cancelTarget.startAtDhaka}? The slot will be released for
+              other patients.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeCancelDialog}
+                disabled={cancelling}
+              >
+                Keep appointment
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={() => void handleConfirmCancel()}
+                disabled={cancelling}
+              >
+                {cancelling ? "Cancelling..." : "Cancel appointment"}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </div>

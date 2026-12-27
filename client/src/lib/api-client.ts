@@ -549,17 +549,169 @@ export async function createDoctorPrescription(input: {
   );
 }
 
+export type PaymentStatus =
+  | "pending"
+  | "paid"
+  | "failed"
+  | "cancelled"
+  | "refunded";
+
+export interface Payment {
+  id: string;
+  appointmentId: string;
+  slotId: string;
+  patientId: string;
+  doctorId: string;
+  amount: number;
+  currency: string;
+  status: PaymentStatus;
+  transactionId: string;
+  paymentUrl: string | null;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+export interface BookingPaymentResult extends Appointment {
+  appointment: Appointment;
+  payment: Payment;
+  paymentUrl: string;
+}
+
+export interface PaymentStatusResponse {
+  payment: Payment;
+  holdExpiresAt: string | null;
+}
+
+export interface PatientPayment {
+  id: string;
+  appointmentId: string;
+  transactionId: string;
+  amount: number;
+  currency: string;
+  status: PaymentStatus;
+  createdAt: string;
+  paidAt: string | null;
+  receiptUrl: string | null;
+}
+
+export interface PatientPaymentReceipt {
+  receiptNumber: string;
+  paymentId: string;
+  transactionId: string;
+  appointmentId: string;
+  paidAt: string;
+  patient: { name: string; email: string };
+  doctorName: string;
+  clinic: string;
+  appointmentDate: string;
+  amount: number;
+  currency: string;
+  status: "Paid";
+}
+
 export async function bookAppointment(
   slotId: string,
   symptoms?: string,
-): Promise<Appointment> {
-  return apiFetch<Appointment>(API_ROUTES.appointments.base, {
+): Promise<BookingPaymentResult> {
+  return apiFetch<BookingPaymentResult>(API_ROUTES.appointments.base, {
     method: "POST",
     body: JSON.stringify({
       slotId,
       ...(symptoms?.trim() ? { symptoms: symptoms.trim() } : {}),
     }),
   });
+}
+
+export async function cancelPendingAppointment(
+  appointmentId: string,
+): Promise<{ id: string; status: "cancelled" }> {
+  return apiFetch<{ id: string; status: "cancelled" }>(
+    `${API_ROUTES.patient.base}${API_ROUTES.patient.appointments}/${encodeURIComponent(
+      appointmentId,
+    )}/cancel`,
+    { method: "POST" },
+  );
+}
+
+export async function fetchPaymentStatus(
+  paymentId: string,
+): Promise<PaymentStatusResponse> {
+  return apiFetch<PaymentStatusResponse>(
+    `/api/payments/status/${encodeURIComponent(paymentId)}`,
+  );
+}
+
+export async function fetchPaymentReceipt(
+  paymentId: string,
+): Promise<PatientPaymentReceipt> {
+  return apiFetch<PatientPaymentReceipt>(
+    `${API_ROUTES.patient.base}${API_ROUTES.patient.payments}/${encodeURIComponent(
+      paymentId,
+    )}/receipt`,
+  );
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export async function downloadPaymentReceipt(
+  paymentId: string,
+): Promise<void> {
+  const receipt = await fetchPaymentReceipt(paymentId);
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>CareSync Receipt ${escapeHtml(receipt.receiptNumber)}</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; color: #0f172a; margin: 0; padding: 40px; background: #f8fafc; }
+  .receipt { max-width: 640px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; }
+  h1 { margin: 0 0 4px; font-size: 22px; color: #0f766e; }
+  .muted { color: #64748b; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 14px; }
+  td { padding: 10px 0; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  td:first-child { color: #64748b; width: 40%; }
+  td:last-child { font-weight: 600; text-align: right; }
+  .total { font-size: 18px; color: #0f766e; }
+  .foot { margin-top: 24px; font-size: 12px; color: #94a3b8; }
+  @media print { body { background: #fff; padding: 0; } .receipt { border: 0; padding: 0; } }
+</style>
+</head>
+<body>
+  <div class="receipt">
+    <h1>CareSync</h1>
+    <p class="muted">Payment receipt · ${escapeHtml(receipt.receiptNumber)}</p>
+    <table>
+      <tr><td>Patient</td><td>${escapeHtml(receipt.patient.name)}</td></tr>
+      <tr><td>Email</td><td>${escapeHtml(receipt.patient.email)}</td></tr>
+      <tr><td>Doctor</td><td>${escapeHtml(receipt.doctorName)}</td></tr>
+      <tr><td>Clinic</td><td>${escapeHtml(receipt.clinic)}</td></tr>
+      <tr><td>Appointment</td><td>${escapeHtml(receipt.appointmentDate)}</td></tr>
+      <tr><td>Transaction ID</td><td>${escapeHtml(receipt.transactionId)}</td></tr>
+      <tr><td>Paid at</td><td>${escapeHtml(new Date(receipt.paidAt).toLocaleString())}</td></tr>
+      <tr><td>Status</td><td>${escapeHtml(receipt.status)}</td></tr>
+      <tr><td>Amount</td><td class="total">${escapeHtml(receipt.currency)} ${receipt.amount.toFixed(2)}</td></tr>
+    </table>
+    <p class="foot">This receipt confirms payment for your CareSync consultation.</p>
+  </div>
+</body>
+</html>`;
+
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `caresync-receipt-${receipt.receiptNumber}.html`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 export async function fetchMyAppointments(): Promise<{
@@ -790,7 +942,12 @@ export async function cancelAdminBooking(
   );
 }
 
-export type AdminTransactionStatus = "pending" | "completed" | "refunded";
+export type AdminTransactionStatus =
+  | "pending"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "refunded";
 
 export interface AdminTransaction {
   id: string;
@@ -801,6 +958,7 @@ export interface AdminTransaction {
   doctorName: string;
   amount: number;
   status: AdminTransactionStatus;
+  transactionId: string;
   date: string;
   type: "appointment";
 }

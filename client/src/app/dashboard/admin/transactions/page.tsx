@@ -30,8 +30,10 @@ function statusClass(status: AdminTransactionStatus): string {
       return "bg-green-100 text-green-800";
     case "pending":
       return "bg-amber-100 text-amber-800";
-    default:
+    case "refunded":
       return "bg-orange-100 text-orange-800";
+    default:
+      return "bg-red-100 text-red-800";
   }
 }
 
@@ -266,9 +268,7 @@ export default function AdminTransactionsPage() {
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  {transaction.status === "refunded" ? (
-                    <span className="text-xs text-slate-400">—</span>
-                  ) : (
+                  {transaction.status === "completed" ? (
                     <Button
                       type="button"
                       size="sm"
@@ -281,6 +281,8 @@ export default function AdminTransactionsPage() {
                     >
                       Refund
                     </Button>
+                  ) : (
+                    <span className="text-xs text-slate-400">—</span>
                   )}
                 </td>
               </tr>

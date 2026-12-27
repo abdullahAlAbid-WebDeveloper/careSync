@@ -28,7 +28,6 @@ import {
   isDoctorSaved,
   saveDoctor,
   unsaveDoctor,
-  type Appointment,
   type PublicDoctor,
   type Slot,
 } from "@/lib/api-client";
@@ -73,8 +72,6 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [symptoms, setSymptoms] = useState("");
   const [booking, setBooking] = useState(false);
-  const [bookedAppointment, setBookedAppointment] =
-    useState<Appointment | null>(null);
   const [bookingError, setBookingError] = useState<{
     message: string;
     alreadyBooked: boolean;
@@ -193,17 +190,12 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
     setBookingError(null);
 
     try {
-      const appointment = await bookAppointment(
+      const result = await bookAppointment(
         selectedSlotId,
         symptoms.trim() || undefined,
       );
-      setBookedAppointment(appointment);
-      setSlots((current) =>
-        current.filter((slot) => slot.id !== selectedSlotId),
-      );
-      setSelectedSlotId(null);
-      setSymptoms("");
-      toast.success("Appointment booked successfully.");
+      toast.success("Booking created. Redirecting to secure payment...");
+      window.location.assign(result.paymentUrl);
     } catch (caughtError: unknown) {
       const message = getApiErrorMessage(
         caughtError,
@@ -406,7 +398,7 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
                 {formatFee(doctor.fee)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Pay at the clinic or online
+                Paid online to confirm your slot
               </p>
             </div>
           </div>
@@ -450,25 +442,6 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
                 View my appointments
               </Link>
             )}
-          </div>
-        )}
-
-        {bookedAppointment && (
-          <div
-            role="status"
-            className="mt-5 rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-800"
-          >
-            <p className="font-semibold">Appointment confirmed</p>
-            <p className="mt-1">
-              {bookedAppointment.startAtDhaka} with{" "}
-              {bookedAppointment.doctorName} at {bookedAppointment.clinic}.
-            </p>
-            <Link
-              href="/dashboard/patient/appointments"
-              className="mt-2 inline-block font-semibold underline"
-            >
-              View my appointments
-            </Link>
           </div>
         )}
 
@@ -559,12 +532,16 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
           >
             <div>
               <h3 className="text-sm font-semibold text-slate-800">
-                Confirm booking
+                Confirm booking and pay
               </h3>
               <p className="mt-1 text-sm text-slate-600">
                 {selectedSlot.startAtDhaka} – {selectedSlot.endAtDhaka} ·{" "}
                 {selectedSlot.mode === "online" ? "Online" : "In-person"} ·{" "}
                 {formatFee(selectedSlot.fee)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Your slot is held for 15 minutes while you complete payment
+                with SSLCommerz.
               </p>
             </div>
 
@@ -586,7 +563,7 @@ export default function DoctorBooking({ doctorId }: { doctorId: string }) {
 
             <div className="flex flex-wrap items-center gap-2">
               <Button type="submit" size="sm" disabled={booking}>
-                {booking ? "Booking..." : "Confirm appointment"}
+                {booking ? "Starting payment..." : "Continue to payment"}
               </Button>
               <Button
                 type="button"

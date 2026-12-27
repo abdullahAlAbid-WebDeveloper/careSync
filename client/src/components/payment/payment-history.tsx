@@ -17,20 +17,16 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { apiFetch, getApiErrorMessage } from "@/lib/api-client";
+import {
+  apiFetch,
+  downloadPaymentReceipt,
+  getApiErrorMessage,
+  type PatientPayment,
+} from "@/lib/api-client";
 import { API_ROUTES } from "@/lib/api-routes";
 
-interface PaymentReceipt {
-  id: string;
-  appointmentId: string;
-  amount: number;
-  status: "paid" | "pending";
-  createdAt: string;
-  receiptUrl: string;
-}
-
 interface PaymentsResponse {
-  payments?: PaymentReceipt[];
+  payments?: PatientPayment[];
   pagination?: {
     total: number;
     page: number;
@@ -41,11 +37,17 @@ interface PaymentsResponse {
 }
 
 interface PaymentsData {
-  payments: PaymentReceipt[];
+  payments: PatientPayment[];
   total: number;
 }
 
-type StatusFilter = "all" | "paid" | "pending";
+type StatusFilter =
+  | "all"
+  | "paid"
+  | "pending"
+  | "failed"
+  | "cancelled"
+  | "refunded";
 
 const PAGE_SIZE = 8;
 
@@ -53,10 +55,37 @@ const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "paid", label: "Paid" },
   { value: "pending", label: "Pending" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "failed", label: "Failed" },
+  { value: "refunded", label: "Refunded" },
 ];
 
-function formatAmount(amount: number): string {
-  return `${new Intl.NumberFormat("en-BD").format(amount)} BDT`;
+const STATUS_LABELS: Record<PatientPayment["status"], string> = {
+  paid: "Paid",
+  pending: "Pending",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  refunded: "Refunded",
+};
+
+const STATUS_BADGE_STYLES: Record<PatientPayment["status"], string> = {
+  paid: "bg-teal-50 text-teal-700",
+  pending: "bg-amber-50 text-amber-700",
+  failed: "bg-red-50 text-red-700",
+  cancelled: "bg-slate-100 text-slate-600",
+  refunded: "bg-sky-50 text-sky-700",
+};
+
+const STATUS_ICON_STYLES: Record<PatientPayment["status"], string> = {
+  paid: "bg-teal-50 text-teal-600",
+  pending: "bg-amber-50 text-amber-600",
+  failed: "bg-red-50 text-red-600",
+  cancelled: "bg-slate-100 text-slate-500",
+  refunded: "bg-sky-50 text-sky-600",
+};
+
+function formatAmount(amount: number, currency = "BDT"): string {
+  return `${currency} ${new Intl.NumberFormat("en-BD").format(amount)}`;
 }
 
 function formatDateTime(value: string): string {
@@ -69,10 +98,6 @@ function formatDateTime(value: string): string {
   });
 }
 
-function getStatus(payment: PaymentReceipt): "paid" | "pending" {
-  return payment.status.toLowerCase() === "paid" ? "paid" : "pending";
-}
-
 function shortId(value: string): string {
   if (!value) return "—";
   return `#${value.slice(-8).toUpperCase()}`;
@@ -80,7 +105,7 @@ function shortId(value: string): string {
 
 async function fetchPayments(): Promise<PaymentsData> {
   const data = await apiFetch<PaymentsResponse | undefined>(
-    `${API_ROUTES.patient.base}${API_ROUTES.patient.payments}?skip=0&limit=50`,
+    `${API_ROUTES.patient.base}${API_ROUTES.patient.payments}?skip=0&limit=100`,
   );
 
   const payments = data?.payments ?? [];
@@ -128,7 +153,7 @@ function LoadingState() {
 }
 
 export default function PaymentHistory() {
-  const [payments, setPayments] = useState<PaymentReceipt[]>([]);
+  const [payments, setPayments] = useState<PatientPayment[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -136,6 +161,7 @@ export default function PaymentHistory() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,6 +171,7 @@ export default function PaymentHistory() {
         if (cancelled) return;
         setPayments(data.payments);
         setTotal(data.total);
+        setError(null);
       })
       .catch((caughtError: unknown) => {
         if (cancelled) return;
@@ -170,42 +197,53 @@ export default function PaymentHistory() {
     setReloadKey((key) => key + 1);
   }
 
+  async function handleDownloadReceipt(payment: PatientPayment) {
+    setDownloadingId(payment.id);
+    try {
+      await downloadPaymentReceipt(payment.id);
+      toast.success("Receipt downloaded.");
+    } catch (caughtError: unknown) {
+      toast.error(
+        getApiErrorMessage(caughtError, "Failed to download the receipt."),
+      );
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
   const summary = useMemo(() => {
     let totalPaid = 0;
-    let totalPending = 0;
+    let pendingAmount = 0;
     let paidCount = 0;
     let pendingCount = 0;
 
     for (const payment of payments) {
-      if (getStatus(payment) === "paid") {
+      if (payment.status === "paid") {
         totalPaid += payment.amount;
         paidCount += 1;
-      } else {
-        totalPending += payment.amount;
+      } else if (payment.status === "pending") {
+        pendingAmount += payment.amount;
         pendingCount += 1;
       }
     }
 
-    return { totalPaid, totalPending, paidCount, pendingCount };
+    return { totalPaid, pendingAmount, paidCount, pendingCount };
   }, [payments]);
 
   const filteredPayments = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
     return payments.filter((payment) => {
-      const status = getStatus(payment);
-
-      if (statusFilter !== "all" && status !== statusFilter) {
+      if (statusFilter !== "all" && payment.status !== statusFilter) {
         return false;
       }
 
-      if (!normalizedQuery) {
-        return true;
-      }
+      if (!normalizedQuery) return true;
 
       return (
         payment.id.toLowerCase().includes(normalizedQuery) ||
-        payment.appointmentId.toLowerCase().includes(normalizedQuery)
+        payment.appointmentId.toLowerCase().includes(normalizedQuery) ||
+        payment.transactionId.toLowerCase().includes(normalizedQuery)
       );
     });
   }, [payments, statusFilter, query]);
@@ -218,16 +256,6 @@ export default function PaymentHistory() {
     pageStart + PAGE_SIZE,
   );
   const hasActiveFilters = statusFilter !== "all" || query.trim().length > 0;
-
-  function handleFilterChange(nextFilter: StatusFilter) {
-    setStatusFilter(nextFilter);
-    setPage(1);
-  }
-
-  function handleQueryChange(value: string) {
-    setQuery(value);
-    setPage(1);
-  }
 
   function clearFilters() {
     setStatusFilter("all");
@@ -280,7 +308,6 @@ export default function PaymentHistory() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
           <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-teal-600 text-white shadow-sm">
@@ -307,7 +334,6 @@ export default function PaymentHistory() {
         </Button>
       </div>
 
-      {/* Summary cards */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-center justify-between gap-3">
@@ -333,7 +359,7 @@ export default function PaymentHistory() {
             </span>
           </div>
           <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900">
-            {formatAmount(summary.totalPending)}
+            {formatAmount(summary.pendingAmount)}
           </p>
           <p className="mt-1 text-xs text-slate-400">
             {summary.pendingCount}{" "}
@@ -358,7 +384,6 @@ export default function PaymentHistory() {
         </div>
       </div>
 
-      {/* Payments panel */}
       <section
         aria-labelledby="payments-list-heading"
         className="rounded-xl border border-slate-200 bg-white shadow-sm"
@@ -386,15 +411,18 @@ export default function PaymentHistory() {
               <Input
                 type="search"
                 value={query}
-                onChange={(event) => handleQueryChange(event.target.value)}
-                placeholder="Search ID or appointment..."
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search ID or transaction..."
                 aria-label="Search payments"
                 className="h-9 w-full pl-9 sm:w-64"
               />
             </div>
 
             <div
-              className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1"
+              className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-1"
               role="group"
               aria-label="Filter payments by status"
             >
@@ -405,7 +433,10 @@ export default function PaymentHistory() {
                     key={filter.value}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => handleFilterChange(filter.value)}
+                    onClick={() => {
+                      setStatusFilter(filter.value);
+                      setPage(1);
+                    }}
                     className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                       isActive
                         ? "bg-white text-teal-700 shadow-sm"
@@ -458,7 +489,6 @@ export default function PaymentHistory() {
           </div>
         ) : (
           <>
-            {/* Desktop table */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -484,190 +514,178 @@ export default function PaymentHistory() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {visiblePayments.map((payment) => {
-                    const status = getStatus(payment);
-                    return (
-                      <tr
-                        key={payment.id}
-                        className="transition-colors hover:bg-slate-50/70"
-                      >
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-3">
+                  {visiblePayments.map((payment) => (
+                    <tr
+                      key={payment.id}
+                      className="transition-colors hover:bg-slate-50/70"
+                    >
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${
+                              STATUS_ICON_STYLES[payment.status]
+                            }`}
+                          >
+                            <CreditCard
+                              className="h-4 w-4"
+                              aria-hidden="true"
+                            />
+                          </span>
+                          <div>
                             <span
-                              className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${
-                                status === "paid"
-                                  ? "bg-teal-50 text-teal-600"
-                                  : "bg-amber-50 text-amber-600"
-                              }`}
-                            >
-                              <CreditCard
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            </span>
-                            <span
-                              className="font-mono text-xs font-medium text-slate-700"
+                              className="block font-mono text-xs font-medium text-slate-700"
                               title={payment.id}
                             >
                               {shortId(payment.id)}
                             </span>
-                          </div>
-                        </td>
-                        <td className="px-5 py-4">
-                          <span
-                            className="font-mono text-xs text-slate-500"
-                            title={payment.appointmentId}
-                          >
-                            {shortId(payment.appointmentId)}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 text-slate-600">
-                          {formatDateTime(payment.createdAt)}
-                        </td>
-                        <td className="px-5 py-4">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                              status === "paid"
-                                ? "bg-teal-50 text-teal-700"
-                                : "bg-amber-50 text-amber-700"
-                            }`}
-                          >
-                            {status === "paid" ? (
-                              <CircleCheck
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <Clock
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                            )}
-                            {status === "paid" ? "Paid" : "Pending"}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 text-right font-semibold text-slate-900">
-                          {formatAmount(payment.amount)}
-                        </td>
-                        <td className="px-5 py-4 text-right">
-                          {status === "paid" && payment.receiptUrl ? (
-                            <a
-                              href={payment.receiptUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-teal-700 transition-colors hover:bg-teal-50"
-                              aria-label={`View receipt for payment ${shortId(payment.id)}`}
+                            <span
+                              className="block max-w-44 truncate font-mono text-[11px] text-slate-400"
+                              title={payment.transactionId}
                             >
-                              <Download
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                              Receipt
-                            </a>
-                          ) : (
-                            <span className="text-xs text-slate-400">
-                              Not available
+                              {payment.transactionId}
                             </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-5 py-4">
+                        <span
+                          className="font-mono text-xs text-slate-500"
+                          title={payment.appointmentId}
+                        >
+                          {shortId(payment.appointmentId)}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {formatDateTime(payment.paidAt ?? payment.createdAt)}
+                      </td>
+                      <td className="px-5 py-4">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                            STATUS_BADGE_STYLES[payment.status]
+                          }`}
+                        >
+                          {payment.status === "paid" ? (
+                            <CircleCheck
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          {STATUS_LABELS[payment.status]}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4 text-right font-semibold text-slate-900">
+                        {formatAmount(payment.amount, payment.currency)}
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        {payment.status === "paid" ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8"
+                            disabled={downloadingId === payment.id}
+                            onClick={() => void handleDownloadReceipt(payment)}
+                            aria-label={`Download receipt for payment ${shortId(payment.id)}`}
+                          >
+                            <Download
+                              className="mr-1.5 h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            {downloadingId === payment.id
+                              ? "Preparing..."
+                              : "Receipt"}
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-slate-400">
+                            Not available
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
 
-            {/* Mobile cards */}
             <div className="divide-y divide-slate-100 md:hidden">
-              {visiblePayments.map((payment) => {
-                const status = getStatus(payment);
-                return (
-                  <div key={payment.id} className="p-4 sm:p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <span
-                          className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${
-                            status === "paid"
-                              ? "bg-teal-50 text-teal-600"
-                              : "bg-amber-50 text-amber-600"
-                          }`}
-                        >
-                          <CreditCard
-                            className="h-4 w-4"
-                            aria-hidden="true"
-                          />
-                        </span>
-                        <div className="min-w-0">
-                          <p
-                            className="truncate font-mono text-xs font-medium text-slate-700"
-                            title={payment.id}
-                          >
-                            {shortId(payment.id)}
-                          </p>
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            {formatDateTime(payment.createdAt)}
-                          </p>
-                        </div>
-                      </div>
+              {visiblePayments.map((payment) => (
+                <div key={payment.id} className="p-4 sm:p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
                       <span
-                        className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                          status === "paid"
-                            ? "bg-teal-50 text-teal-700"
-                            : "bg-amber-50 text-amber-700"
+                        className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${
+                          STATUS_ICON_STYLES[payment.status]
                         }`}
                       >
-                        {status === "paid" ? (
-                          <CircleCheck
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        {status === "paid" ? "Paid" : "Pending"}
+                        <CreditCard className="h-4 w-4" aria-hidden="true" />
                       </span>
-                    </div>
-
-                    <div className="mt-3 flex items-end justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5">
-                      <div>
-                        <p className="text-[11px] uppercase tracking-wide text-slate-400">
-                          Appointment
-                        </p>
+                      <div className="min-w-0">
                         <p
-                          className="mt-0.5 font-mono text-xs text-slate-600"
-                          title={payment.appointmentId}
+                          className="truncate font-mono text-xs font-medium text-slate-700"
+                          title={payment.id}
                         >
-                          {shortId(payment.appointmentId)}
+                          {shortId(payment.id)}
                         </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[11px] uppercase tracking-wide text-slate-400">
-                          Amount
-                        </p>
-                        <p className="mt-0.5 font-semibold text-slate-900">
-                          {formatAmount(payment.amount)}
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {formatDateTime(payment.paidAt ?? payment.createdAt)}
                         </p>
                       </div>
                     </div>
-
-                    {status === "paid" && payment.receiptUrl && (
-                      <a
-                        href={payment.receiptUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline"
-                        aria-label={`View receipt for payment ${shortId(payment.id)}`}
-                      >
-                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        View Receipt
-                      </a>
-                    )}
+                    <span
+                      className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                        STATUS_BADGE_STYLES[payment.status]
+                      }`}
+                    >
+                      {STATUS_LABELS[payment.status]}
+                    </span>
                   </div>
-                );
-              })}
+
+                  <div className="mt-3 flex items-end justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-slate-400">
+                        Appointment
+                      </p>
+                      <p
+                        className="mt-0.5 font-mono text-xs text-slate-600"
+                        title={payment.appointmentId}
+                      >
+                        {shortId(payment.appointmentId)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[11px] uppercase tracking-wide text-slate-400">
+                        Amount
+                      </p>
+                      <p className="mt-0.5 font-semibold text-slate-900">
+                        {formatAmount(payment.amount, payment.currency)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {payment.status === "paid" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-3 h-8"
+                      disabled={downloadingId === payment.id}
+                      onClick={() => void handleDownloadReceipt(payment)}
+                    >
+                      <Download
+                        className="mr-1.5 h-3.5 w-3.5"
+                        aria-hidden="true"
+                      />
+                      {downloadingId === payment.id
+                        ? "Preparing receipt..."
+                        : "Download receipt"}
+                    </Button>
+                  )}
+                </div>
+              ))}
             </div>
 
-            {/* Pagination footer */}
             <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:px-5">
               <p>
                 Showing{" "}

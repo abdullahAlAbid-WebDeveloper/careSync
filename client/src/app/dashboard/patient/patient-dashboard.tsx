@@ -2,15 +2,18 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { CalendarDays, Stethoscope } from "lucide-react";
+import { CalendarDays, Download, Stethoscope } from "lucide-react";
 import { toast } from "sonner";
 
+import { cancelAppointment } from "@/actions/patient-actions";
 import ProfileForm from "@/components/profile/profile-form";
 import { Button } from "@/components/ui/button";
 import {
   apiFetch,
+  downloadPaymentReceipt,
   getApiErrorMessage,
   updatePatientProfileInput,
+  type PatientPayment,
   type UserProfile,
 } from "@/lib/api-client";
 import { API_ROUTES } from "@/lib/api-routes";
@@ -27,15 +30,6 @@ interface Appointment {
   fee: number;
 }
 
-interface PaymentReceipt {
-  id: string;
-  appointmentId: string;
-  amount: number;
-  status: "paid" | "pending";
-  createdAt: string;
-  receiptUrl: string;
-}
-
 interface SavedDoctor {
   id: string;
   name: string;
@@ -47,7 +41,7 @@ interface SavedDoctor {
 
 interface DashboardData {
   appointments: Appointment[];
-  payments: PaymentReceipt[];
+  payments: PatientPayment[];
   savedDoctors: SavedDoctor[];
   profile: UserProfile;
 }
@@ -75,7 +69,7 @@ async function fetchDashboardData(): Promise<DashboardData> {
       apiFetch<{ appointments?: Appointment[] }>(
         `${API_ROUTES.patient.base}/appointments`,
       ),
-      apiFetch<{ payments?: PaymentReceipt[] }>(
+      apiFetch<{ payments?: PatientPayment[] }>(
         `${API_ROUTES.patient.base}/payments`,
       ),
       apiFetch<{ savedDoctors?: SavedDoctor[] }>(
@@ -104,7 +98,7 @@ export default function PatientDashboard() {
   const user = session?.user;
 
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [payments, setPayments] = useState<PaymentReceipt[]>([]);
+  const [payments, setPayments] = useState<PatientPayment[]>([]);
   const [savedDoctors, setSavedDoctors] = useState<SavedDoctor[]>([]);
   const [profile, setProfile] = useState<UserProfile>(EMPTY_PROFILE);
   const [savedProfile, setSavedProfile] = useState<UserProfile>(EMPTY_PROFILE);
@@ -113,6 +107,11 @@ export default function PatientDashboard() {
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [downloadingReceiptId, setDownloadingReceiptId] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -194,6 +193,40 @@ export default function PatientDashboard() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleCancelPending() {
+    if (!cancelTarget) return;
+
+    setCancelling(true);
+    const ok = await cancelAppointment(cancelTarget.id);
+    setCancelling(false);
+
+    if (ok) {
+      const cancelledId = cancelTarget.id;
+      setCancelTarget(null);
+      setAppointments((current) =>
+        current.map((appointment) =>
+          appointment.id === cancelledId
+            ? { ...appointment, status: "cancelled" }
+            : appointment,
+        ),
+      );
+    }
+  }
+
+  async function handleDownloadReceipt(paymentId: string) {
+    setDownloadingReceiptId(paymentId);
+    try {
+      await downloadPaymentReceipt(paymentId);
+      toast.success("Receipt downloaded.");
+    } catch (caughtError: unknown) {
+      toast.error(
+        getApiErrorMessage(caughtError, "Failed to download the receipt."),
+      );
+    } finally {
+      setDownloadingReceiptId(null);
     }
   }
 
@@ -299,6 +332,15 @@ export default function PatientDashboard() {
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                 {appointment.status} · {formatDate(appointment.startAt)}
               </p>
+              {appointment.status === "pending" && (
+                <button
+                  type="button"
+                  onClick={() => setCancelTarget(appointment)}
+                  className="mt-2 text-xs font-medium text-red-600 underline hover:text-red-700"
+                >
+                  Cancel pending
+                </button>
+              )}
             </div>
           ))}
           {appointments.length === 0 && (
@@ -348,18 +390,22 @@ export default function PatientDashboard() {
                   {payment.amount} BDT
                 </span>
               </div>
-              <p className="mt-1 text-xs text-slate-500">
-                {payment.status} · {formatDate(payment.createdAt)}
+              <p className="mt-1 text-xs capitalize text-slate-500">
+                {payment.status} · {formatDate(payment.paidAt ?? payment.createdAt)} ·{" "}
+                {payment.transactionId}
               </p>
               {payment.status === "paid" && (
-                <a
-                  href={payment.receiptUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-1 inline-block text-sm text-teal-600 underline"
+                <button
+                  type="button"
+                  disabled={downloadingReceiptId === payment.id}
+                  onClick={() => void handleDownloadReceipt(payment.id)}
+                  className="mt-1 inline-flex items-center gap-1 text-sm text-teal-600 underline disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  View Receipt
-                </a>
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  {downloadingReceiptId === payment.id
+                    ? "Preparing receipt..."
+                    : "Download Receipt"}
+                </button>
               )}
             </div>
           ))}
@@ -485,6 +531,60 @@ export default function PatientDashboard() {
           </dl>
         )}
       </section>
+
+      {cancelTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dashboard-cancel-appointment-title"
+        >
+          <button
+            type="button"
+            aria-label="Close dialog"
+            onClick={() => {
+              if (!cancelling) setCancelTarget(null);
+            }}
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+            <h3
+              id="dashboard-cancel-appointment-title"
+              className="text-lg font-semibold text-slate-900"
+            >
+              Cancel pending appointment
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Cancel your unpaid appointment with{" "}
+              <span className="font-medium text-slate-800">
+                {cancelTarget.doctorName}
+              </span>{" "}
+              on {formatDate(cancelTarget.startAt)}? The slot will be released
+              for other patients.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setCancelTarget(null)}
+                disabled={cancelling}
+              >
+                Keep appointment
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={() => void handleCancelPending()}
+                disabled={cancelling}
+              >
+                {cancelling ? "Cancelling..." : "Cancel appointment"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
