@@ -30,5 +30,11 @@ export const API_ROUTES = {
     users: "/users",
     bookings: "/bookings",
     transactions: "/transactions",
+    topSpecialty: "/admin/top-specialty",
+    revenue: "/admin/revenue",
+  },
+  ai: {
+    base: "/api/ai",
+    suggestions: "/suggestions",
   },
 };
