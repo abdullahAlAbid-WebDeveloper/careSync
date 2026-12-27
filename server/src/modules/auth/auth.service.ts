@@ -1,21 +1,15 @@
-import { jwtVerify } from "jose";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/AppError.js";
 import { DoctorProfileModel } from "../doctors/doctor.model.js";
 import { Types } from "mongoose";
 
-const JWT_SECRET = env.JWT_SECRET;
-
-if (!JWT_SECRET) {
-  throw new Error("JWT_SECRET is required in environment variables");
-}
-
-const secret = new TextEncoder().encode(JWT_SECRET);
+const remoteJwks = createRemoteJWKSet(new URL(env.JWKS_URL));
 
 export async function verifyAccessToken(token: string): Promise<string> {
   try {
-    const { payload } = await jwtVerify(token, secret, {
-      issuer: "caresync",
+    const { payload } = await jwtVerify(token, remoteJwks, {
+      issuer: env.AUTH_ISSUER,
       audience: env.CLIENT_URL,
     });
 
