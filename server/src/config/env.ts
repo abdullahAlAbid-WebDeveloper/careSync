@@ -20,6 +20,17 @@ const portSchema = z.preprocess(
 const requiredUrl = (name: string) =>
   z.url({ error: `${name} must be a valid URL` }).min(1, `${name} is required`);
 
+const booleanFromEnv = z.preprocess((value) => {
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true" || normalized === "1") return true;
+    if (normalized === "false" || normalized === "0" || normalized === "") {
+      return false;
+    }
+  }
+  return value;
+}, z.boolean());
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"], {
@@ -35,9 +46,13 @@ const envSchema = z.object({
       "MONGODB_URI must start with mongodb:// or mongodb+srv://",
     ),
   CLIENT_URL: requiredUrl("CLIENT_URL"),
+  API_URL: requiredUrl("API_URL").optional(),
   JWT_SECRET: z
     .string({ error: "JWT_SECRET is required" })
     .min(32, "JWT_SECRET must be at least 32 characters long"),
+  SSL_STORE_ID: z.string().trim().optional(),
+  SSL_STORE_PASSWORD: z.string().trim().optional(),
+  SSL_IS_LIVE: booleanFromEnv.default(false),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
