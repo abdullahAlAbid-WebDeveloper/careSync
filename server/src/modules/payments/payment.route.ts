@@ -1,79 +1,34 @@
-import { Router, type NextFunction, type Request, type Response } from "express";
+import { Router } from "express";
+import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import {
-  initiatePayment,
-  verifyPayment,
-  getPaymentStatus,
-} from "./payment.service.js";
-import {
-  initiatePaymentSchema,
-  verifyPaymentSchema,
-  getPaymentStatusSchema,
-} from "./payment.validation.js";
+  getPaymentStatusHandler,
+  initiatePaymentHandler,
+  sslCancelHandler,
+  sslFailHandler,
+  sslIpnHandler,
+  sslSuccessHandler,
+} from "./payment.controller.js";
 
 const paymentsRouter = Router();
 
-/**
- * POST /api/payments/initiate
- * Initiate payment for a slot
- * Body: { patientId, slotId, amount, transactionId? }
- */
 paymentsRouter.post(
   "/initiate",
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const validated = initiatePaymentSchema.parse(req.body);
-      const result = await initiatePayment(
-        validated.patientId,
-        validated.slotId,
-        validated.amount,
-        validated.transactionId,
-      );
-      res.json({ success: true, data: result });
-    } catch (error: unknown) {
-      next(error);
-    }
-  },
+  requireAuth,
+  requireRole("patient"),
+  initiatePaymentHandler,
 );
 
-/**
- * POST /api/payments/verify
- * Verify payment completion from SSLCommerz callback
- * Body: { paymentId, sslczStatus, transactionId? }
- */
-paymentsRouter.post(
-  "/verify",
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const validated = verifyPaymentSchema.parse(req.body);
-      const result = await verifyPayment(
-        validated.paymentId,
-        validated.sslczStatus,
-        validated.transactionId,
-      );
-      res.json({ success: true, data: result });
-    } catch (error: unknown) {
-      next(error);
-    }
-  },
-);
-
-/**
- * GET /api/payments/status/:paymentId
- * Get payment status
- */
 paymentsRouter.get(
   "/status/:paymentId",
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const validated = getPaymentStatusSchema.parse({
-        paymentId: req.params.paymentId,
-      });
-      const result = await getPaymentStatus(validated.paymentId);
-      res.json({ success: true, data: result });
-    } catch (error: unknown) {
-      next(error);
-    }
-  },
+  requireAuth,
+  getPaymentStatusHandler,
 );
+
+// SSLCommerz callbacks are unauthenticated POSTs; every success is verified
+// against the SSLCommerz validation API before an appointment is confirmed.
+paymentsRouter.post("/success", sslSuccessHandler);
+paymentsRouter.post("/fail", sslFailHandler);
+paymentsRouter.post("/cancel", sslCancelHandler);
+paymentsRouter.post("/ipn", sslIpnHandler);
 
 export default paymentsRouter;

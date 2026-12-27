@@ -1,5 +1,10 @@
 import { Types, type PipelineStage } from "mongoose";
 import { AppError } from "../../utils/AppError.js";
+import { formatDhakaDateTime } from "../../utils/datetime.js";
+import {
+  releaseExpiredHolds,
+  releaseHeldSlot,
+} from "../appointments/appointment.lifecycle.js";
 import {
   AppointmentModel,
   type AppointmentStatus,
@@ -9,8 +14,12 @@ import {
   DoctorProfileModel,
   type DoctorProfileDocument,
 } from "../doctors/doctor.model.js";
+import {
+  PaymentModel,
+  type PaymentDocument,
+  type PaymentStatus,
+} from "../payments/payment.model.js";
 import { UserModel, type UserDocument } from "../users/user.model.js";
-import { PatientModel } from "./patient.model.js";
 import {
   patientProfileUpdateSchema,
   type SaveDoctorInput,
@@ -23,6 +32,7 @@ import {
 type DoctorProfileRecord = DoctorProfileDocument & { _id: Types.ObjectId };
 type UserRecord = UserDocument & { _id: Types.ObjectId };
 type SavedDoctorRecord = SavedDoctorDocument & { _id: Types.ObjectId };
+type PaymentRecord = PaymentDocument & { _id: Types.ObjectId };
 type DepartmentRecord = { _id: Types.ObjectId; name: string };
 
 interface SavedDoctorFacetResult {
@@ -74,16 +84,43 @@ export interface PatientAppointments {
   pagination: Pagination;
 }
 
+export type PatientPaymentStatus =
+  | "paid"
+  | "pending"
+  | "failed"
+  | "cancelled"
+  | "refunded";
+
+export interface PatientPaymentDto {
+  id: string;
+  appointmentId: string;
+  transactionId: string;
+  amount: number;
+  currency: string;
+  status: PatientPaymentStatus;
+  createdAt: string;
+  paidAt: string | null;
+  receiptUrl: string | null;
+}
+
 export interface PatientPayments {
-  payments: Array<{
-    id: string;
-    appointmentId: string;
-    amount: number;
-    status: "paid" | "pending";
-    createdAt: string;
-    receiptUrl: string;
-  }>;
+  payments: PatientPaymentDto[];
   pagination: Pagination;
+}
+
+export interface PatientPaymentReceipt {
+  receiptNumber: string;
+  paymentId: string;
+  transactionId: string;
+  appointmentId: string;
+  paidAt: string;
+  patient: { name: string; email: string };
+  doctorName: string;
+  clinic: string;
+  appointmentDate: string;
+  amount: number;
+  currency: string;
+  status: "Paid";
 }
 
 export interface SavedDoctor {
@@ -170,6 +207,7 @@ export async function getPatientAppointments(
   const limit = query?.limit ?? 10;
 
   await requirePatient(userId);
+  await releaseExpiredHolds();
 
   const [appointments, total] = await Promise.all([
     AppointmentModel.find({ patientId: userId })
@@ -196,6 +234,21 @@ export async function getPatientAppointments(
   };
 }
 
+function toPatientPaymentStatus(status: PaymentStatus): PatientPaymentStatus {
+  switch (status) {
+    case "Paid":
+      return "paid";
+    case "Unpaid":
+      return "pending";
+    case "Failed":
+      return "failed";
+    case "Cancelled":
+      return "cancelled";
+    case "Refunded":
+      return "refunded";
+  }
+}
+
 export async function getPatientPayments(
   userId: string,
   query?: { skip?: number; limit?: number },
@@ -204,25 +257,145 @@ export async function getPatientPayments(
   const limit = query?.limit ?? 10;
 
   await requirePatient(userId);
+  await releaseExpiredHolds();
 
-  const payments = await PatientModel.find({ userId })
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(limit)
-    .lean();
-
-  const total = await PatientModel.countDocuments({ userId });
+  const [payments, total] = await Promise.all([
+    PaymentModel.find({ patientId: new Types.ObjectId(userId) })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean<PaymentRecord[]>(),
+    PaymentModel.countDocuments({ patientId: new Types.ObjectId(userId) }),
+  ]);
 
   return {
-    payments: payments.map((p) => ({
-      id: p._id.toString(),
-      appointmentId: p.userId?.toString() ?? "",
-      amount: 500,
-      status: "paid",
-      createdAt: p.createdAt?.toISOString() ?? new Date().toISOString(),
-      receiptUrl: `https://example.com/receipts/${p._id}`,
-    })),
+    payments: payments.map((payment) => {
+      const status = toPatientPaymentStatus(payment.status);
+      return {
+        id: payment._id.toString(),
+        appointmentId: payment.appointmentId.toString(),
+        transactionId: payment.transactionId,
+        amount: payment.amount,
+        currency: payment.currency,
+        status,
+        createdAt:
+          payment.createdAt?.toISOString() ?? new Date().toISOString(),
+        paidAt: payment.paidAt ? payment.paidAt.toISOString() : null,
+        receiptUrl:
+          status === "paid"
+            ? `/api/patients/payments/${payment._id.toString()}/receipt`
+            : null,
+      };
+    }),
     pagination: buildPagination(total, skip, limit),
+  };
+}
+
+export async function cancelPatientPendingAppointment(
+  userId: string,
+  appointmentId: string,
+): Promise<{ id: string; status: "cancelled" }> {
+  await requirePatient(userId);
+  await releaseExpiredHolds();
+
+  const patientObjectId = new Types.ObjectId(userId);
+  const existing = await AppointmentModel.findOne({
+    _id: appointmentId,
+    patientId: patientObjectId,
+  })
+    .select("status slotId")
+    .lean();
+
+  if (!existing) {
+    throw new AppError("Appointment not found", 404);
+  }
+
+  if (existing.status !== "pending") {
+    throw new AppError("Only pending appointments can be cancelled", 409);
+  }
+
+  // Claim the unpaid payment first so a concurrent success callback cannot
+  // also confirm this appointment.
+  const claimedPayment = await PaymentModel.findOneAndUpdate(
+    { appointmentId: existing._id, status: "Unpaid" },
+    { $set: { status: "Cancelled" } },
+    { returnDocument: "after" },
+  );
+
+  if (!claimedPayment) {
+    const hasPayment = await PaymentModel.exists({
+      appointmentId: existing._id,
+    });
+    if (hasPayment) {
+      throw new AppError("Only pending appointments can be cancelled", 409);
+    }
+  }
+
+  const cancelled = await AppointmentModel.findOneAndUpdate(
+    {
+      _id: existing._id,
+      patientId: patientObjectId,
+      status: "pending",
+    },
+    { $set: { status: "cancelled" } },
+    { returnDocument: "after" },
+  );
+
+  if (!cancelled) {
+    if (claimedPayment) {
+      await PaymentModel.updateOne(
+        { _id: claimedPayment._id, status: "Cancelled" },
+        { $set: { status: "Unpaid" } },
+      );
+    }
+    throw new AppError("Only pending appointments can be cancelled", 409);
+  }
+
+  await releaseHeldSlot(existing.slotId);
+
+  return { id: existing._id.toString(), status: "cancelled" };
+}
+
+export async function getPatientPaymentReceipt(
+  userId: string,
+  paymentId: string,
+): Promise<PatientPaymentReceipt> {
+  const profile = await requirePatient(userId);
+
+  const payment = await PaymentModel.findOne({
+    _id: paymentId,
+    patientId: new Types.ObjectId(userId),
+  }).lean<PaymentRecord | null>();
+
+  if (!payment) {
+    throw new AppError("Payment record not found", 404);
+  }
+
+  if (payment.status !== "Paid") {
+    throw new AppError("Receipts are available only for paid payments", 409);
+  }
+
+  const appointment = await AppointmentModel.findById(payment.appointmentId)
+    .select("doctorName clinic startAt")
+    .lean();
+
+  const paidAt = payment.paidAt ?? payment.createdAt ?? new Date();
+
+  return {
+    receiptNumber: `CSR-${payment._id.toString().slice(-8).toUpperCase()}`,
+    paymentId: payment._id.toString(),
+    transactionId: payment.transactionId,
+    appointmentId: payment.appointmentId.toString(),
+    paidAt: paidAt.toISOString(),
+    patient: { name: profile.name, email: profile.email },
+    doctorName: appointment?.doctorName ?? "CareSync Doctor",
+    clinic: appointment?.clinic ?? "CareSync",
+    appointmentDate: appointment
+      ? formatDhakaDateTime(appointment.startAt)
+      : formatDhakaDateTime(paidAt),
+    amount: payment.amount,
+    currency: payment.currency,
+    status: "Paid",
   };
 }
 

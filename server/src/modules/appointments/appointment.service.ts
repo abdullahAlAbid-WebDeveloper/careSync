@@ -1,15 +1,22 @@
-import { Types } from "mongoose";
+import { Types, type PipelineStage } from "mongoose";
 import { AppError } from "../../utils/AppError.js";
 import { formatDhakaDateTime } from "../../utils/datetime.js";
 import { escapeRegex } from "../../utils/regex.js";
 import {
+  releaseBookedOrHeldSlot,
+  releaseExpiredHolds,
+} from "./appointment.lifecycle.js";
+import {
   DoctorProfileModel,
   type DoctorProfileDocument,
 } from "../doctors/doctor.model.js";
-import { SlotModel, type SlotDocument } from "../slots/slot.model.js";
+import {
+  PaymentModel,
+  type PaymentDocument,
+  type PaymentStatus,
+} from "../payments/payment.model.js";
 import { UserModel } from "../users/user.model.js";
 import {
-  ACTIVE_APPOINTMENT_STATUSES,
   AppointmentModel,
   type AppointmentDocument,
   type AppointmentStatus,
@@ -18,14 +25,32 @@ import {
 import type {
   AdminAppointmentsQuery,
   AdminTransactionsQuery,
-  CreateAppointmentInput,
   ListMyAppointmentsQuery,
   UpdateDoctorQueueEntryInput,
 } from "./appointment.validation.js";
 
 type AppointmentRecord = AppointmentDocument & { _id: Types.ObjectId };
+type PaymentRecord = PaymentDocument & { _id: Types.ObjectId };
 type DoctorProfileRecord = DoctorProfileDocument & { _id: Types.ObjectId };
-type SlotRecord = SlotDocument & { _id: Types.ObjectId };
+
+interface AdminTransactionRow {
+  _id: Types.ObjectId;
+  appointmentId: Types.ObjectId;
+  patientId: Types.ObjectId;
+  doctorId: Types.ObjectId;
+  amount: number;
+  status: PaymentStatus;
+  transactionId: string;
+  paidAt?: Date | null;
+  createdAt?: Date;
+  patient?: { name?: string; email?: string };
+  appointment?: { doctorName?: string; startAt?: Date };
+}
+
+interface FacetResult<T> {
+  items: T[];
+  total: Array<{ count: number }>;
+}
 
 export interface AppointmentDto {
   id: string;
@@ -70,6 +95,13 @@ export interface AdminBookingsList {
   pagination: AppointmentsList["pagination"];
 }
 
+export type TransactionStatus =
+  | "pending"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "refunded";
+
 export interface TransactionDto {
   id: string;
   appointmentId: string;
@@ -78,7 +110,8 @@ export interface TransactionDto {
   patientName: string;
   doctorName: string;
   amount: number;
-  status: "pending" | "completed" | "refunded";
+  status: TransactionStatus;
+  transactionId: string;
   date: string;
   type: "appointment";
 }
@@ -148,136 +181,12 @@ export function serializeAppointment(
   };
 }
 
-const ACTIVE_APPOINTMENT_CONFLICT_MESSAGE =
-  "You already have an active appointment with this doctor";
-
-async function releaseSlot(slotId: Types.ObjectId): Promise<void> {
-  await SlotModel.updateOne(
-    { _id: slotId, status: "booked" },
-    { $set: { status: "open", holdExpiresAt: null } },
-  );
-}
-
-function isActiveAppointmentDuplicate(error: unknown): boolean {
-  if (
-    typeof error !== "object" ||
-    error === null ||
-    !("code" in error) ||
-    (error as { code?: unknown }).code !== 11000
-  ) {
-    return false;
-  }
-
-  const keyPattern = (error as { keyPattern?: Record<string, unknown> })
-    .keyPattern;
-
-  return Boolean(
-    keyPattern &&
-      "patientId" in keyPattern &&
-      "doctorId" in keyPattern,
-  );
-}
-
-export async function bookSlot(
-  patientId: string,
-  input: CreateAppointmentInput,
-): Promise<AppointmentDto> {
-  const now = new Date();
-  const slot = await SlotModel.findOneAndUpdate(
-    {
-      _id: input.slotId,
-      status: "open",
-      startAt: { $gt: now },
-    },
-    {
-      $set: { status: "booked", holdExpiresAt: null },
-    },
-    { returnDocument: "after" },
-  ).lean<SlotRecord | null>();
-
-  if (!slot) {
-    const existing = await SlotModel.findById(input.slotId)
-      .select("status startAt")
-      .lean();
-
-    if (!existing) {
-      throw new AppError("Slot not found", 404);
-    }
-
-    if (existing.status !== "open") {
-      throw new AppError("Slot is no longer available", 409);
-    }
-
-    throw new AppError("Slot start time must be in the future", 400);
-  }
-
-  const doctorProfile = await DoctorProfileModel.findOne({
-    _id: slot.doctorId,
-    verificationStatus: "approved",
-  })
-    .select("userId")
-    .lean();
-
-  const doctorUser = doctorProfile
-    ? await UserModel.findOne({
-        _id: doctorProfile.userId,
-        role: "doctor",
-        status: "active",
-      })
-        .select("_id")
-        .lean()
-    : null;
-
-  if (!doctorProfile || !doctorUser) {
-    await releaseSlot(slot._id);
-    throw new AppError("Doctor is not available for booking", 409);
-  }
-
-  const patientObjectId = new Types.ObjectId(patientId);
-  const activeAppointment = await AppointmentModel.exists({
-    patientId: patientObjectId,
-    doctorId: slot.doctorId,
-    status: { $in: [...ACTIVE_APPOINTMENT_STATUSES] },
-  });
-
-  if (activeAppointment) {
-    await releaseSlot(slot._id);
-    throw new AppError(ACTIVE_APPOINTMENT_CONFLICT_MESSAGE, 409);
-  }
-
-  try {
-    const appointment = await AppointmentModel.create({
-      patientId: patientObjectId,
-      doctorId: slot.doctorId,
-      slotId: slot._id,
-      doctorName: slot.doctorName,
-      clinic: slot.clinic,
-      startAt: slot.startAt,
-      endAt: slot.endAt,
-      fee: slot.fee,
-      mode: slot.mode,
-      status: "confirmed",
-      ...(input.symptoms ? { symptoms: input.symptoms } : {}),
-    });
-
-    return serializeAppointment(
-      appointment.toObject() as AppointmentRecord,
-    );
-  } catch (error) {
-    await releaseSlot(slot._id);
-
-    if (isActiveAppointmentDuplicate(error)) {
-      throw new AppError(ACTIVE_APPOINTMENT_CONFLICT_MESSAGE, 409);
-    }
-
-    throw error;
-  }
-}
-
 export async function listMyAppointments(
   patientId: string,
   query: ListMyAppointmentsQuery,
 ): Promise<AppointmentsList> {
+  await releaseExpiredHolds();
+
   const [appointments, total] = await Promise.all([
     AppointmentModel.find({ patientId })
       .sort({ startAt: -1, _id: -1 })
@@ -525,6 +434,7 @@ async function findUserIdsForSearch(search: string): Promise<Types.ObjectId[]> {
 export async function listAdminBookings(
   query: AdminAppointmentsQuery,
 ): Promise<AdminBookingsList> {
+  await releaseExpiredHolds();
   const match: Record<string, unknown> = {};
 
   if (query.status) {
@@ -567,64 +477,136 @@ export async function listAdminBookings(
   };
 }
 
-function transactionStatus(
-  status: AppointmentStatus,
-): TransactionDto["status"] {
-  if (status === "cancelled") return "refunded";
-  if (status === "pending") return "pending";
-  return "completed";
+function transactionStatus(status: PaymentStatus): TransactionStatus {
+  switch (status) {
+    case "Paid":
+      return "completed";
+    case "Unpaid":
+      return "pending";
+    case "Refunded":
+      return "refunded";
+    case "Failed":
+      return "failed";
+    case "Cancelled":
+      return "cancelled";
+  }
 }
 
 export async function listAdminTransactions(
   query: AdminTransactionsQuery,
 ): Promise<TransactionsList> {
-  const match: Record<string, unknown> = {};
+  const pipeline: PipelineStage[] = [
+    {
+      $lookup: {
+        from: "user",
+        localField: "patientId",
+        foreignField: "_id",
+        as: "patient",
+      },
+    },
+    { $unwind: { path: "$patient", preserveNullAndEmptyArrays: true } },
+    {
+      $lookup: {
+        from: "appointments",
+        localField: "appointmentId",
+        foreignField: "_id",
+        as: "appointment",
+      },
+    },
+    {
+      $unwind: {
+        path: "$appointment",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
+  ];
 
   if (query.search) {
     const pattern = new RegExp(escapeRegex(query.search), "i");
-    const userIds = await findUserIdsForSearch(query.search);
-    match.$or = [
-      { doctorName: pattern },
-      ...(userIds.length ? [{ patientId: { $in: userIds } }] : []),
-    ];
+    pipeline.push({
+      $match: {
+        $or: [
+          { "patient.name": pattern },
+          { "patient.email": pattern },
+          { "appointment.doctorName": pattern },
+          { transactionId: pattern },
+        ],
+      },
+    });
   }
 
-  const [appointments, total] = await Promise.all([
-    AppointmentModel.find(match)
-      .sort({ startAt: -1, _id: -1 })
-      .skip(query.skip)
-      .limit(query.limit)
-      .lean<AppointmentRecord[]>(),
-    AppointmentModel.countDocuments(match),
-  ]);
-
-  const patientMap = await getPatientMap(
-    appointments.map((appointment) => appointment.patientId),
+  pipeline.push(
+    { $sort: { createdAt: -1, _id: -1 } },
+    {
+      $facet: {
+        items: [{ $skip: query.skip }, { $limit: query.limit }],
+        total: [{ $count: "count" }],
+      },
+    },
   );
 
+  const [result] = await PaymentModel.aggregate<FacetResult<AdminTransactionRow>>(
+    pipeline,
+  );
+  const rows = result?.items ?? [];
+  const total = result?.total[0]?.count ?? 0;
+
   return {
-    transactions: appointments.map((appointment) => ({
-      id: appointment._id.toString(),
-      appointmentId: appointment._id.toString(),
-      patientId: appointment.patientId.toString(),
-      doctorId: appointment.doctorId.toString(),
-      patientName:
-        patientMap.get(appointment.patientId.toString())?.name ??
-        "Unknown patient",
-      doctorName: appointment.doctorName,
-      amount: appointment.fee,
-      status: transactionStatus(appointment.status),
-      date: formatDhakaDateTime(appointment.startAt),
+    transactions: rows.map((row) => ({
+      id: row._id.toString(),
+      appointmentId: row.appointmentId.toString(),
+      patientId: row.patientId.toString(),
+      doctorId: row.doctorId.toString(),
+      patientName: row.patient?.name ?? "Unknown patient",
+      doctorName: row.appointment?.doctorName ?? "Unknown doctor",
+      amount: row.amount,
+      status: transactionStatus(row.status),
+      transactionId: row.transactionId,
+      date: formatDhakaDateTime(
+        row.paidAt ?? row.createdAt ?? row.appointment?.startAt ?? new Date(),
+      ),
       type: "appointment",
     })),
     pagination: buildPagination(total, query.skip, query.limit),
   };
 }
 
+async function cancelAppointmentAndPayment(
+  appointment: AppointmentRecord,
+  paymentStatus: "Cancelled" | "Refunded",
+): Promise<void> {
+  const wasFuture = appointment.startAt.getTime() > Date.now();
+
+  if (appointment.status !== "cancelled") {
+    await AppointmentModel.updateOne(
+      { _id: appointment._id, status: { $ne: "cancelled" } },
+      { $set: { status: "cancelled" } },
+    );
+  }
+
+  if (wasFuture || appointment.status === "pending") {
+    await releaseBookedOrHeldSlot(appointment.slotId);
+  }
+
+  const payment = await PaymentModel.findOne({ appointmentId: appointment._id });
+  if (!payment) return;
+
+  if (payment.status === "Unpaid") {
+    payment.status = "Cancelled";
+    await payment.save();
+  } else if (payment.status === "Paid" && paymentStatus === "Refunded") {
+    payment.status = "Refunded";
+    await payment.save();
+  }
+}
+
 export async function cancelAdminAppointment(
   appointmentId: string,
 ): Promise<{ id: string; status: "cancelled" }> {
-  const appointment = await AppointmentModel.findById(appointmentId);
+  await releaseExpiredHolds();
+  const appointment = await AppointmentModel.findById(appointmentId).lean<
+    AppointmentRecord | null
+  >();
 
   if (!appointment) {
     throw new AppError("Appointment not found", 404);
@@ -634,15 +616,46 @@ export async function cancelAdminAppointment(
     throw new AppError("Appointment is already cancelled", 409);
   }
 
-  appointment.status = "cancelled";
-  await appointment.save();
+  await cancelAppointmentAndPayment(appointment, "Refunded");
 
-  if (appointment.startAt.getTime() > Date.now()) {
-    await SlotModel.updateOne(
-      { _id: appointment.slotId, status: "booked" },
-      { $set: { status: "open", holdExpiresAt: null } },
+  return { id: appointment._id.toString(), status: "cancelled" };
+}
+
+export async function refundPaymentTransaction(
+  transactionId: string,
+): Promise<{ id: string; status: "refunded" }> {
+  const payment = await PaymentModel.findOne({
+    $or: [{ _id: transactionId }, { appointmentId: transactionId }],
+  }).lean<PaymentRecord | null>();
+
+  if (!payment) {
+    throw new AppError("Transaction not found", 404);
+  }
+
+  if (payment.status === "Unpaid") {
+    throw new AppError("Only paid transactions can be refunded", 409);
+  }
+
+  if (payment.status === "Refunded") {
+    return { id: payment._id.toString(), status: "refunded" };
+  }
+
+  if (payment.status !== "Paid") {
+    throw new AppError("Only paid transactions can be refunded", 409);
+  }
+
+  const appointment = await AppointmentModel.findById(payment.appointmentId).lean<
+    AppointmentRecord | null
+  >();
+
+  if (appointment) {
+    await cancelAppointmentAndPayment(appointment, "Refunded");
+  } else {
+    await PaymentModel.updateOne(
+      { _id: payment._id, status: "Paid" },
+      { $set: { status: "Refunded" } },
     );
   }
 
-  return { id: appointment._id.toString(), status: "cancelled" };
+  return { id: payment._id.toString(), status: "refunded" };
 }

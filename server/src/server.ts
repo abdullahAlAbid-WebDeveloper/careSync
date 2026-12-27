@@ -2,10 +2,12 @@ import type { Server } from "node:http";
 import app from "./app.js";
 import { connectDB, disconnectDB } from "./config/db.js";
 import { env } from "./config/env.js";
+import { syncDatabaseIndexes } from "./config/indexes.js";
 
 const startServer = async (): Promise<void> => {
   try {
     await connectDB();
+    await syncDatabaseIndexes();
 
     const server: Server = app.listen(env.PORT, () => {
       console.info(

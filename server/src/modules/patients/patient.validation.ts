@@ -16,6 +16,10 @@ export const savedDoctorParamsSchema = z.object({
   doctorId: objectIdSchema,
 });
 
+export const patientPaymentParamsSchema = z.object({
+  paymentId: objectIdSchema,
+});
+
 export type SaveDoctorInput = z.infer<typeof saveDoctorSchema>;
 
 export const patientProfileUpdateSchema = z

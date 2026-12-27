@@ -57,7 +57,6 @@ const appointmentSchema = new Schema<AppointmentDocument>(
       type: Schema.Types.ObjectId,
       ref: "Slot",
       required: true,
-      unique: true,
       index: true,
     },
     doctorName: { type: String, required: true, trim: true },
@@ -98,6 +97,17 @@ appointmentSchema.index(
   { patientId: 1, doctorId: 1 },
   {
     name: "one_active_appointment_per_patient_doctor",
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: [...ACTIVE_APPOINTMENT_STATUSES] },
+    },
+  },
+);
+
+appointmentSchema.index(
+  { slotId: 1 },
+  {
+    name: "one_active_appointment_per_slot",
     unique: true,
     partialFilterExpression: {
       status: { $in: [...ACTIVE_APPOINTMENT_STATUSES] },

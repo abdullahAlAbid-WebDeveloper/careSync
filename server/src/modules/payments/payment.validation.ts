@@ -2,25 +2,23 @@ import { z } from "zod";
 import { objectIdSchema } from "../../utils/validation.js";
 
 export const initiatePaymentSchema = z.object({
-  patientId: objectIdSchema,
   slotId: objectIdSchema,
-  amount: z
-    .number()
-    .positive("Amount must be positive")
-    .refine((val) => Number.isFinite(val), "Amount must be a valid number"),
-  transactionId: z.string().trim().max(200).optional(),
+  symptoms: z.string().trim().max(1000).optional(),
 });
 
-export const verifyPaymentSchema = z.object({
-  paymentId: objectIdSchema,
-  sslczStatus: z.enum(["success", "failure", "cancelled"]),
-  transactionId: z.string().trim().max(200).optional(),
-});
-
-export const getPaymentStatusSchema = z.object({
+export const paymentIdParamSchema = z.object({
   paymentId: objectIdSchema,
 });
 
-export type CreatePaymentInput = z.infer<typeof initiatePaymentSchema>;
-export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>;
-export type GetPaymentStatusInput = z.infer<typeof getPaymentStatusSchema>;
+export const sslCallbackBodySchema = z
+  .object({
+    tran_id: z.string().trim().min(1).max(200),
+    val_id: z.string().trim().max(200).optional(),
+    status: z.string().trim().max(50).optional(),
+    amount: z.union([z.string(), z.number()]).optional(),
+    currency: z.string().trim().max(10).optional(),
+  })
+  .passthrough();
+
+export type InitiatePaymentInput = z.infer<typeof initiatePaymentSchema>;
+export type SslCallbackBody = z.infer<typeof sslCallbackBodySchema>;

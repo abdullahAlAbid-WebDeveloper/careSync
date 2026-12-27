@@ -7,11 +7,13 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 import app from "../src/app.js";
 import { AppointmentModel } from "../src/modules/appointments/appointment.model.js";
 import { DepartmentModel } from "../src/modules/departments/department.model.js";
 import { DoctorProfileModel } from "../src/modules/doctors/doctor.model.js";
+import { PaymentModel } from "../src/modules/payments/payment.model.js";
 import { SlotModel } from "../src/modules/slots/slot.model.js";
 import { UserModel } from "../src/modules/users/user.model.js";
 import type { Role } from "../src/types/auth.js";
@@ -76,22 +78,65 @@ async function createSlot(
   return response.body.data as { id: string };
 }
 
+function installSslMocks() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input.toString();
+
+      if (url.includes("/gwprocess/")) {
+        return new Response(
+          JSON.stringify({
+            status: "SUCCESS",
+            sessionkey: "test-session-key",
+            GatewayPageURL: "https://sandbox.sslcommerz.com/test-payment",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (url.includes("/validationserverAPI.php")) {
+        const parsed = new URL(url);
+        const valId = parsed.searchParams.get("val_id") ?? "";
+        const [tranId, amount] = valId.split("|");
+
+        return new Response(
+          JSON.stringify({
+            status: "VALID",
+            val_id: valId,
+            tran_id: tranId,
+            amount,
+            currency: "BDT",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL in test: ${url}`);
+    }),
+  );
+}
+
 beforeAll(async () => {
   ctx = await startTestContext();
   await AppointmentModel.init();
+  await PaymentModel.init();
 });
 
 afterAll(async () => {
+  vi.unstubAllGlobals();
   await ctx.close();
 });
 
 beforeEach(async () => {
+  installSslMocks();
   await Promise.all([
     UserModel.deleteMany({}),
     DepartmentModel.deleteMany({}),
     DoctorProfileModel.deleteMany({}),
     SlotModel.deleteMany({}),
     AppointmentModel.deleteMany({}),
+    PaymentModel.deleteMany({}),
   ]);
 });
 
@@ -135,13 +180,50 @@ describe("Appointment booking", () => {
       clinic: "CareSync Heart Centre",
       fee: 1200,
       mode: "online",
-      status: "confirmed",
+      status: "pending",
       symptoms: "Chest tightness after exercise.",
       startAtDhaka: "2030-12-24 18:00 +06:00",
+      appointment: {
+        id: booked.body.data.id,
+        status: "pending",
+      },
+      payment: {
+        appointmentId: booked.body.data.id,
+        amount: 1200,
+        currency: "BDT",
+        status: "pending",
+      },
     });
+    expect(booked.body.data.paymentUrl).toMatch(/^https:\/\//);
 
     const storedSlot = await SlotModel.findById(slot.id).lean();
-    expect(storedSlot?.status).toBe("booked");
+    expect(storedSlot?.status).toBe("held");
+    expect(storedSlot?.holdExpiresAt).toBeInstanceOf(Date);
+
+    const payment = booked.body.data.payment as {
+      transactionId: string;
+    };
+    const callback = await request(app)
+      .post("/api/payments/success")
+      .type("form")
+      .send({
+        tran_id: payment.transactionId,
+        val_id: `${payment.transactionId}|1200`,
+        status: "VALID",
+      });
+    expect(callback.status).toBe(302);
+    expect(callback.headers.location).toContain("/payment/success");
+
+    const confirmedSlot = await SlotModel.findById(slot.id).lean();
+    expect(confirmedSlot?.status).toBe("booked");
+    const confirmedAppointment = await AppointmentModel.findById(
+      booked.body.data.id,
+    ).lean();
+    expect(confirmedAppointment?.status).toBe("confirmed");
+    const paid = await PaymentModel.findOne({
+      appointmentId: booked.body.data.id,
+    }).lean();
+    expect(paid?.status).toBe("Paid");
 
     const duplicate = await request(app)
       .post("/api/appointments")
@@ -337,7 +419,7 @@ describe("Appointment booking", () => {
     const slots = await SlotModel.find({
       _id: { $in: [firstSlot.id, secondSlot.id] },
     }).lean();
-    expect(slots.filter((slot) => slot.status === "booked")).toHaveLength(1);
+    expect(slots.filter((slot) => slot.status === "held")).toHaveLength(1);
     expect(slots.filter((slot) => slot.status === "open")).toHaveLength(1);
   });
 
@@ -374,6 +456,20 @@ describe("Appointment booking", () => {
       .send({ slotId: secondSlot.id });
     expect(secondBooking.status).toBe(201);
 
+    const secondPayment = secondBooking.body.data.payment as {
+      id: string;
+      transactionId: string;
+    };
+    const paidCallback = await request(app)
+      .post("/api/payments/success")
+      .type("form")
+      .send({
+        tran_id: secondPayment.transactionId,
+        val_id: `${secondPayment.transactionId}|1200`,
+        status: "VALID",
+      });
+    expect(paidCallback.status).toBe(302);
+
     const patientList = await request(app)
       .get("/api/admin/bookings")
       .set("Authorization", await authHeader(patient));
@@ -395,21 +491,29 @@ describe("Appointment booking", () => {
       .set("Authorization", await authHeader(admin));
     expect(transactions.status).toBe(200);
     expect(transactions.body.data.transactions).toHaveLength(2);
-    expect(transactions.body.data.transactions[0]).toMatchObject({
-      patientName: "Tanvir Ahmed",
-      amount: 1200,
-      status: "completed",
-    });
+    expect(transactions.body.data.transactions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          patientName: "Tanvir Ahmed",
+          amount: 1200,
+          status: "pending",
+        }),
+        expect.objectContaining({
+          patientName: "Tanvir Ahmed",
+          amount: 1200,
+          status: "completed",
+          transactionId: secondPayment.transactionId,
+        }),
+      ]),
+    );
 
     const cancelled = await request(app)
-      .post(`/api/admin/bookings/${bookings.body.data.bookings[0].id}/cancel`)
+      .post(`/api/admin/bookings/${firstBooking.body.data.id}/cancel`)
       .set("Authorization", await authHeader(admin));
     expect(cancelled.status).toBe(200);
 
     const refunded = await request(app)
-      .post(
-        `/api/admin/transactions/${bookings.body.data.bookings[1].id}/refund`,
-      )
+      .post(`/api/admin/transactions/${secondPayment.id}/refund`)
       .set("Authorization", await authHeader(admin));
     expect(refunded.status).toBe(200);
 
@@ -426,9 +530,17 @@ describe("Appointment booking", () => {
     expect(afterTransactions.status).toBe(200);
     expect(
       afterTransactions.body.data.transactions.map(
-        (transaction: { status: string }) => transaction.status,
+        (transaction: { id: string; status: string }) => ({
+          id: transaction.id,
+          status: transaction.status,
+        }),
       ),
-    ).toEqual(["refunded", "refunded"]);
+    ).toEqual(
+      expect.arrayContaining([
+        { id: firstBooking.body.data.payment.id, status: "cancelled" },
+        { id: secondPayment.id, status: "refunded" },
+      ]),
+    );
   });
 
   it("lets a doctor view today's queue and update status, attendance and notes", async () => {

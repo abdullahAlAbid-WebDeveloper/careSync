@@ -5,6 +5,7 @@ import {
   DHAKA_TIMEZONE,
   formatDhakaDateTime,
 } from "../../utils/datetime.js";
+import { releaseExpiredHolds } from "../appointments/appointment.lifecycle.js";
 import {
   DoctorProfileModel,
   type DoctorProfileDocument,
@@ -192,6 +193,7 @@ export async function createSlot(
   await verifyDoctorCanCreateSlots(profile);
 
   // Release any expired holds first
+  await releaseExpiredHolds();
   await releaseExpiredSlots();
 
   const lockToken = await acquireDoctorSlotLock(profile._id);
@@ -219,6 +221,7 @@ export async function createSlot(
 
 export async function listMySlots(userId: string): Promise<SlotDto[]> {
   const profile = await getDoctorProfile(userId);
+  await releaseExpiredHolds();
 
   // If doctor is not approved, return empty slots
   // This prevents pending/rejected/suspended doctors from viewing/managing slots
@@ -240,6 +243,7 @@ export async function updateSlot(
 ): Promise<SlotDto> {
   const profile = await getDoctorProfile(userId);
   // Release any expired holds first
+  await releaseExpiredHolds();
   await releaseExpiredSlots();
   await verifyDoctorCanCreateSlots(profile);
   const lockToken = await acquireDoctorSlotLock(profile._id);
@@ -291,6 +295,7 @@ export async function deleteSlot(
 ): Promise<{ id: string }> {
   const profile = await getDoctorProfile(userId);
   // Release any expired holds first
+  await releaseExpiredHolds();
   await releaseExpiredSlots();
   const deleted = await SlotModel.findOneAndDelete({
     _id: slotId,
@@ -319,6 +324,8 @@ export async function deleteSlot(
 export async function listPublicDoctorSlots(
   doctorId: string,
 ): Promise<SlotDto[]> {
+  await releaseExpiredHolds();
+
   const profile = await DoctorProfileModel.findOne({
     _id: doctorId,
     verificationStatus: "approved",

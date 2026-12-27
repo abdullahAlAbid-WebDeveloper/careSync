@@ -2,14 +2,15 @@ import type { Request, Response } from "express";
 import { AppError } from "../../utils/AppError.js";
 import { idParamSchema } from "../../utils/validation.js";
 import {
-  bookSlot,
   cancelAdminAppointment,
   listAdminBookings,
   listAdminTransactions,
   listDoctorQueue,
   listMyAppointments,
+  refundPaymentTransaction,
   updateDoctorQueueEntry,
 } from "./appointment.service.js";
+import { createBookingPayment } from "../payments/payment.service.js";
 import {
   adminAppointmentsQuerySchema,
   adminTransactionsQuerySchema,
@@ -30,12 +31,12 @@ export const createAppointmentHandler = async (
   res: Response,
 ): Promise<void> => {
   const input = createAppointmentSchema.parse(req.body);
-  const appointment = await bookSlot(requireUserId(req), input);
+  const appointment = await createBookingPayment(requireUserId(req), input);
 
   res.status(201).json({
     success: true,
     data: appointment,
-    message: "Appointment booked",
+    message: "Booking created. Complete payment to confirm your appointment.",
   });
 };
 
@@ -128,11 +129,11 @@ export const refundAppointmentHandler = async (
   res: Response,
 ): Promise<void> => {
   const { id } = idParamSchema.parse(req.params);
-  const result = await cancelAdminAppointment(id);
+  const result = await refundPaymentTransaction(id);
 
   res.status(200).json({
     success: true,
-    data: { id: result.id, status: "refunded" },
+    data: result,
     message: "Transaction refunded",
   });
 };

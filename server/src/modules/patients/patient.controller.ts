@@ -1,7 +1,10 @@
 import type { Request, Response } from "express";
 import { AppError } from "../../utils/AppError.js";
+import { idParamSchema } from "../../utils/validation.js";
 import {
+  cancelPatientPendingAppointment,
   getPatientAppointments,
+  getPatientPaymentReceipt,
   getPatientPayments,
   getSavedDoctors,
   getPatientProfile,
@@ -11,6 +14,7 @@ import {
 } from "./patient.service.js";
 import {
   patientListQuerySchema,
+  patientPaymentParamsSchema,
   savedDoctorParamsSchema,
   saveDoctorSchema,
 } from "./patient.validation.js";
@@ -36,6 +40,20 @@ export const getPatientAppointmentsHandler = async (
   });
 };
 
+export const cancelPatientAppointmentHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { id } = idParamSchema.parse(req.params);
+  const data = await cancelPatientPendingAppointment(requireUserId(req), id);
+
+  res.status(200).json({
+    success: true,
+    data,
+    message: "Appointment cancelled",
+  });
+};
+
 export const getPatientPaymentsHandler = async (
   req: Request,
   res: Response,
@@ -47,6 +65,20 @@ export const getPatientPaymentsHandler = async (
     success: true,
     data,
     message: "Patient payments retrieved",
+  });
+};
+
+export const getPatientPaymentReceiptHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { paymentId } = patientPaymentParamsSchema.parse(req.params);
+  const data = await getPatientPaymentReceipt(requireUserId(req), paymentId);
+
+  res.status(200).json({
+    success: true,
+    data,
+    message: "Receipt retrieved",
   });
 };
 
