@@ -25,6 +25,7 @@ export interface UserProfile {
   email: string;
   phone: string;
   bio: string;
+  image?: string | null;
 }
 
 export function getApiErrorMessage(
@@ -118,7 +119,16 @@ function normalizeProfile(
     email: data?.email ?? "",
     phone: data?.phone ?? "",
     bio: data?.bio ?? "",
+    image: data?.image ?? null,
   };
+}
+
+export async function updateMyAvatar(imageUrl: string): Promise<UserProfile> {
+  const data = await apiFetch<Partial<UserProfile> | undefined>(API_ROUTES.me, {
+    method: "PATCH",
+    body: JSON.stringify({ image: imageUrl }),
+  });
+  return normalizeProfile(data);
 }
 
 export async function fetchMyProfile(): Promise<UserProfile> {

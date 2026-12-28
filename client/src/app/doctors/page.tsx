@@ -1,42 +1,56 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { readHomeFilters, DOCTOR_SORTS, SORT_OPTIONS, DEPARTMENT_NAMES, hasActiveFilters, buildDoctorsApiQuery } from "@/lib/home-doctors";
-import { fetchHomeDoctors } from "@/lib/home-doctors";
+import { useSearchParams } from "next/navigation";
+import {
+  readHomeFilters,
+  SORT_OPTIONS,
+  DEPARTMENT_NAMES,
+  hasActiveFilters,
+  fetchHomeDoctors,
+  type DoctorSort,
+  type HomeDoctorFilters,
+  type HomeDoctorsResult,
+} from "@/lib/home-doctors";
 
-export default function DoctorsPage() {
-  const pathname = usePathname();
+const EMPTY_RESULT: HomeDoctorsResult = {
+  doctors: [],
+  total: 0,
+  error: null,
+};
+
+function DoctorsSearch() {
   const searchParams = useSearchParams();
-  const [filters, setFilters] = useState(() => readHomeFilters(Object.fromEntries(searchParams.entries())));
-  const { data: doctorsResult, isLoading, error } = useQuery({
-    queryKey: ["home-doctors", filters],
-    queryFn: () => fetchHomeDoctors(filters),
-    enabled: !isLoading,
-  });
+  const [filters, setFilters] = useState<HomeDoctorFilters>(() =>
+    readHomeFilters(Object.fromEntries(searchParams.entries())),
+  );
+  const [result, setResult] = useState<HomeDoctorsResult>(EMPTY_RESULT);
+  const [fetchedFor, setFetchedFor] = useState<string | null>(null);
 
-  const handleFilterChange = (newFilters: any) => {
-    setFilters(newFilters);
-    // Update URL without reloading
-    const params = new URLSearchParams();
-    Object.entries(newFilters).forEach(([key, value]) => {
-      if (value) params.set(key, value);
+  const filtersKey = JSON.stringify(filters);
+  const isLoading = fetchedFor !== filtersKey;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchHomeDoctors(filters).then((next) => {
+      if (cancelled) return;
+      setResult(next);
+      setFetchedFor(JSON.stringify(filters));
     });
-    // Navigate to new params
-    const newPathname = pathname.split("?")[0] + "?" + params.toString();
-    // Use router to push
-    const router = usePathname();
-    // Just update state, URL handling will be done by the query params
-  };
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filters]);
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background py-12">
         <div className="max-w-6xl mx-auto px-4">
           <div className="text-center">
-            <div className="animate-spin h-16 w-16 border-4 border-te-600 border-t-transparent rounded-full mx-auto mb-4" />
+            <div className="animate-spin h-16 w-16 border-4 border-teal-600 border-t-transparent rounded-full mx-auto mb-4" />
             <p className="text-slate-600">Loading doctors...</p>
           </div>
         </div>
@@ -44,8 +58,8 @@ export default function DoctorsPage() {
     );
   }
 
-  const doctors = doctorsResult?.doctors || [];
-  const total = doctorsResult?.total || 0;
+  const doctors = result.doctors;
+  const total = result.total;
 
   return (
     <div className="min-h-screen bg-background py-12">
@@ -98,7 +112,6 @@ export default function DoctorsPage() {
                         {dept}
                       </option>
                     ))}
-                  </select>
                   <svg
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                     width="16"
@@ -109,6 +122,7 @@ export default function DoctorsPage() {
                     <path d="M6 9l6 6 6-6" />
                   </svg>
                 </select>
+              </div>
               </div>
 
               <div>
@@ -170,7 +184,7 @@ export default function DoctorsPage() {
                   id="sort"
                   value={filters.sort}
                   onChange={(e) =>
-                    setFilters((f) => ({ ...f, sort: e.target.value as any }))
+                    setFilters((f) => ({ ...f, sort: e.target.value as DoctorSort }))
                   }
                   className="w-full px-3 py-2 border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-teal-500 appearance-none"
                 >
@@ -310,4 +324,20 @@ function Rating({ rating }: { rating: number }) {
   }
 
   return <div className="flex text-slate-400 text-sm">{stars}</div>;
+}
+
+export default function DoctorsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background py-12">
+          <div className="max-w-6xl mx-auto px-4 text-center text-slate-500">
+            Loading doctors...
+          </div>
+        </div>
+      }
+    >
+      <DoctorsSearch />
+    </Suspense>
+  );
 }

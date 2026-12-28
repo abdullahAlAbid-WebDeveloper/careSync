@@ -84,7 +84,7 @@ export default function AboutPage() {
                   rows={3}
                   placeholder="Your message..."
                   className="w-full px-3 py-2 border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
-                /></textarea>
+                />
               </div>
               <button
                 type="submit"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import {
   fetchMyProfile,
   getApiErrorMessage,
+  updateMyAvatar,
   updateMyProfile,
   type UserProfile,
 } from "@/lib/api-client";
@@ -56,6 +57,21 @@ export default function ProfileSettings() {
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  function handleAvatarUpdated(url: string) {
+    setProfile((previous) => ({ ...previous, image: url }));
+    setSavedProfile((previous) => ({ ...previous, image: url }));
+    void updateMyAvatar(url).catch((caughtError: unknown) => {
+      toast.error(getApiErrorMessage(caughtError, "Could not save the avatar."));
+    });
+  }
+
+  const avatarUpload = useProfileAvatarUpload(
+    profile.image ?? null,
+    handleAvatarUpdated,
+  );
 
   useEffect(() => {
     if (!isPending && !userId) {
@@ -224,28 +240,16 @@ export default function ProfileSettings() {
           className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6"
         >
           <div className="mb-6 flex flex-col sm:flex-row items-center gap-4">
-            <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-bold text-teal-700">
-              {profile.imageUrl
-                ? ({ imageUrl } as any).src
-                  ? (
-                      <img
-                        src={profile.imageUrl}
-                        alt="Profile"
-                        className="h-full w-full object-cover rounded"
-                      >
-                    )
-                    : (
-                      <div
-                        className="flex items-center justify-center"
-                      >
-                        {getInitials(profile.name || user.name || "User")}
-                      </div>
-                    )
-                : (
-                    <div>
-                      {getInitials(profile.name || user.name || "User")}
-                    </div>
-                  )}
+            <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-teal-100 text-sm font-bold text-teal-700">
+              {avatarUpload.imageUrl ? (
+                <img
+                  src={avatarUpload.imageUrl}
+                  alt={`${profile.name || "User"} avatar`}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                getInitials(profile.name || user.name || "User")
+              )}
             </div>
             <div className="min-w-0">
               <p className="truncate font-medium text-slate-900">
@@ -258,24 +262,26 @@ export default function ProfileSettings() {
           </div>
 
           {/* Avatar Upload Section */}
-          <div className="mt-4">
+          <div className="mt-4 flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={avatarUpload.handleFileSelect}
+            />
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setEditing(true)}
+              disabled={avatarUpload.isUploading}
+              onClick={() => fileInputRef.current?.click()}
             >
-              {profile.imageUrl ? "Change Avatar" : "Add Avatar"}
+              {avatarUpload.isUploading
+                ? "Uploading..."
+                : avatarUpload.imageUrl
+                  ? "Change Avatar"
+                  : "Add Avatar"}
             </Button>
-            {profile.imageUrl && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="ml-2"
-                onClick={() => useProfileAvatarUpload(profile.imageUrl, (url) => setProfile({ ...profile, imageUrl: url }))}
-              >
-                Remove
-              </Button>
-            )}
           </div>
 
           <dl className="grid gap-4 text-sm sm:grid-cols-2">

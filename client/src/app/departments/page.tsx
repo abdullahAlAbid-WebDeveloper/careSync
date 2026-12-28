@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 export default function DepartmentsPage() {
   const departments = [
@@ -69,9 +70,9 @@ export default function DepartmentsPage() {
 
         <footer className="pt-8 border-t border-slate-200/50">
           <p className="text-slate-500 text-center">
-            <a href="/#doctors" className="text-teal-600 hover:underline">
+            <Link href="/#doctors" className="text-teal-600 hover:underline">
               View all doctors
-            </a>
+            </Link>
           </p>
         </footer>
       </div>

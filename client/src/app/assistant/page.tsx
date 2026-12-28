@@ -1,12 +1,17 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
+import { Suspense, useState, useEffect, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 
-export default function AssistantPage() {
-  const pathname = usePathname();
+import { API_URL } from "@/lib/api-client";
+
+interface AssistantEnvelope {
+  success?: boolean;
+  data?: { suggestions?: string };
+  message?: string;
+}
+
+function AssistantChat() {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") || "";
 
@@ -23,9 +28,9 @@ export default function AssistantPage() {
 });
 
 const [input, setInput] = useState(initialQuery || "");
+const [sending, setSending] = useState(false);
 const inputRef = useRef<HTMLTextAreaElement>(null);
 const isLoadingRef = useRef(false);
-const queryClient = useQueryClient();
 
 const sendMessage = async () => {
   if (!input.trim() || isLoadingRef.current) return;
@@ -38,34 +43,58 @@ const sendMessage = async () => {
   setInput("");
   inputRef.current?.blur();
   isLoadingRef.current = true;
+  setSending(true);
 
   try {
-    // Call the API
-    const response = await fetch(`${pathname}/api/assistant`, {
+    const tokenResponse = await fetch("/api/auth/token", {
+      cache: "no-store",
+    });
+    const tokenBody = (await tokenResponse
+      .json()
+      .catch(() => null)) as { token?: string } | null;
+
+    if (!tokenResponse.ok || !tokenBody?.token) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content:
+            "Please sign in to use the AI health assistant, then try again.",
+        },
+      ]);
+      return;
+    }
+
+    const response = await fetch(`${API_URL}/api/ai/suggestions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${tokenBody.token}`,
       },
       body: JSON.stringify({ query: userMessage }),
     });
 
-    const data = await response.json();
+    const payload = (await response
+      .json()
+      .catch(() => null)) as AssistantEnvelope | null;
 
-    if (data.success && data.data) {
+    if (response.ok && payload?.success && payload.data?.suggestions) {
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: data.data.suggestions },
+        { role: "assistant", content: payload.data!.suggestions! },
       ]);
     } else {
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "Sorry, I'm having trouble processing your request. Please try again.",
+          content:
+            payload?.message ||
+            "Sorry, I'm having trouble processing your request. Please try again.",
         },
       ]);
     }
-  } catch (error) {
+  } catch {
     setMessages((prev) => [
       ...prev,
       {
@@ -75,6 +104,7 @@ const sendMessage = async () => {
     ]);
   } finally {
     isLoadingRef.current = false;
+    setSending(false);
     // Reset scroll after a brief delay
     setTimeout(() => {
       window.scrollTo(0, document.body.scrollHeight);
@@ -99,7 +129,7 @@ return (
         </h1>
         <p className="text-slate-500 text-sm">
           I can help you find doctors, learn about symptoms, and understand your
-          health concerns. I'm not a doctor - always consult a healthcare professional
+          health concerns. I&apos;m not a doctor - always consult a healthcare professional
           for medical advice.
         </p>
       </div>
@@ -111,7 +141,7 @@ return (
             key={index}
             className={`max-w-2xl mx-auto px-4 py-3 rounded-lg ${
               msg.role === "user"
-                ? "bg-te-100 text-te-800 justify-end items-end"
+                ? "bg-teal-100 text-teal-800 justify-end items-end"
                 : "bg-white text-slate-900 border border-slate-200"
             }`}
           >
@@ -135,24 +165,23 @@ return (
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Type your health question here..."
-            rows={1}
-            maxRows={5}
+            rows={2}
             className="flex-1 px-4 py-2 border border-slate-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
             aria-label="Message the AI assistant"
             required
           />
           <button
             type="submit"
-            disabled={isLoadingRef.current}
+            disabled={sending}
             className="bg-teal-600 text-white py-2 px-4 rounded-r-lg hover:bg-teal-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            aria-disabled={isLoadingRef.current}
+            aria-disabled={sending}
           >
-            {isLoadingRef.current ? "Sending..." : "Send"}
+            {sending ? "Sending..." : "Send"}
           </button>
         </form>
 
         {/* Suggestions */}
-        {initialQuery && !isLoadingRef.current && (
+        {initialQuery && !sending && (
           <div className="mt-3 pt-3 border-t border-slate-200/50 text-center text-sm text-slate-500">
             <p>Ask me about:</p>
             <ul className="inline-block gap-2 mt-1">
@@ -186,5 +215,21 @@ return (
       </div>
     </div>
   </div>
-);
+  );
+}
+
+export default function AssistantPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background py-12">
+          <div className="max-w-2xl mx-auto px-4 text-center text-slate-500">
+            Loading assistant...
+          </div>
+        </div>
+      }
+    >
+      <AssistantChat />
+    </Suspense>
+  );
 }

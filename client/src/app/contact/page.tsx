@@ -83,7 +83,7 @@ export default function ContactPage() {
                 placeholder="Your message..."
                 required
                 className="w-full px-3 py-2 border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
-              /></textarea>
+              />
             </div>
             <button
               type="submit"
@@ -96,9 +96,9 @@ export default function ContactPage() {
 
         {showSent && (
           <div className="mt-8 text-center">
-            <div className="bg-te-100 text-te-800 rounded px-6 py-4 inline-block">
+            <div className="bg-teal-100 text-teal-800 rounded px-6 py-4 inline-block">
               <p className="font-medium">Message sent successfully!</p>
-              <p className="text-sm mt-1">We'll get back to you soon.</p>
+              <p className="text-sm mt-1">We&apos;ll get back to you soon.</p>
             </div>
           </div>
         )}

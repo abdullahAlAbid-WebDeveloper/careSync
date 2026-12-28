@@ -32,7 +32,7 @@ export default function HowItWorksPage() {
             How It Works
           </h1>
           <p className="text-slate-600 text-lg">
-            Getting care is simple with CareSync. Here's our four-step process.
+            Getting care is simple with CareSync. Here&apos;s our four-step process.
           </p>
         </header>
 
@@ -43,7 +43,7 @@ export default function HowItWorksPage() {
                 key={i}
                 className={`p-6 rounded-lg border transition-all duration-300 ${
                   step === i + 1
-                    ? "bg-te-100 border-te-500"
+                    ? "bg-teal-100 border-teal-500"
                     : "bg-white border-slate-200 hover:bg-slate-50 hover:border-teal-200"
                 }`}
                 onClick={() => setStep(i + 1)}
@@ -51,11 +51,11 @@ export default function HowItWorksPage() {
                 tabIndex={0}
                 aria-label={`Step ${i + 1}: ${s.title}`}
               >
-                <div className="h-12 w-12 rounded-lg flex items-center justify-center mb-4 ${
-                  step === i + 1
-                    ? "bg-te-100"
-                    : "bg-slate-100"
-                }">
+                <div
+                  className={`h-12 w-12 rounded-lg flex items-center justify-center mb-4 ${
+                    step === i + 1 ? "bg-teal-100" : "bg-slate-100"
+                  }`}
+                >
                   {i < 4 ? (
                     <i
                       className={
