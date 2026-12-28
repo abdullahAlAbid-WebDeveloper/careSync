@@ -244,7 +244,7 @@ export default function ProfileSettings() {
               {avatarUpload.imageUrl ? (
                 <img
                   src={avatarUpload.imageUrl}
-                  alt={`${profile.name || "User"} avatar`}
+                  alt={`${profile.name || user.name || "User"} avatar`}
                   className="h-full w-full object-cover"
                 />
               ) : (
