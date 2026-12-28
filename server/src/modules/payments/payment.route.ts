@@ -3,6 +3,7 @@ import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import {
   getPaymentStatusHandler,
   initiatePaymentHandler,
+  patientCancelPaymentHandler,
   sslCancelHandler,
   sslFailHandler,
   sslIpnHandler,
@@ -36,7 +37,7 @@ paymentsRouter.post(
   "/patient-cancel",
   requireAuth,
   requireRole("patient"),
-  patientCancelHandler,
+  patientCancelPaymentHandler,
 );
 
 export default paymentsRouter;

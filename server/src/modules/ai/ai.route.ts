@@ -1,45 +1,35 @@
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
+import { aiRateLimiter } from "../../middlewares/rateLimiter.js";
 import { requireAuth } from "../auth/auth.middleware.js";
-import {
-  getAISuggestions,
-  type SafeUntrustedInput,
-  type AiSuggestionsResult,
-} from "./ai.service.js";
+import { safeUntrustedInputSchema } from "./gemini.module.js";
+import { getAISuggestions } from "./ai.service.js";
 
 const aiRouter = Router();
 
-// AI assistant endpoint - requires authentication
+// AI assistant endpoint - requires authentication and is rate limited
 aiRouter.post(
   "/suggestions",
   requireAuth,
-  async (req: Request, res: Response): Promise<void> => {
+  aiRateLimiter,
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const body = req.body as SafeUntrustedInput;
-      const validated = safeUntrustedInputSchema.parse(body);
+      const validated = safeUntrustedInputSchema.parse(req.body);
 
-      // Get approved doctors for this user's area/directorate
-      // In a real implementation, this would query the database
+      // TODO: replace with approved doctors loaded from MongoDB
       const approvedDoctors = [
-        { id: "1", name: "Dr. Rahman", specialty: "Cardiology" },
-        { id: "2", name: "Dr. Islam", specialty: "General Medicine" },
-        { id: "3", name: "Dr. Khan", specialty: "Orthopedics" },
+        { id: "1", name: "Rahman", specialty: "Cardiology" },
+        { id: "2", name: "Islam", specialty: "General Medicine" },
+        { id: "3", name: "Khan", specialty: "Orthopedics" },
       ];
 
-      const result = await getAISuggestions(
-        validated.query,
-        approvedDoctors,
-      );
+      const result = await getAISuggestions(validated.query, approvedDoctors);
 
       res.status(200).json({
         success: true,
         data: result,
       });
-    } catch (error: any) {
-      console.error("AI suggestions error:", error);
-      res.status(500).json({
-        success: false,
-        error: error.message || "AI service error",
-      });
+    } catch (error: unknown) {
+      next(error);
     }
   },
 );

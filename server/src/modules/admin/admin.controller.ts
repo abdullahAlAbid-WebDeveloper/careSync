@@ -10,16 +10,20 @@ import {
   reactivateUser,
   rejectDoctorApplication,
   suspendUser,
-  listAdminTransactions,
-  listAdminBookings,
 } from "./admin.service.js";
+import {
+  listAdminBookings,
+  listAdminTransactions,
+} from "../appointments/appointment.service.js";
+import {
+  adminAppointmentsQuerySchema,
+  adminTransactionsQuerySchema,
+} from "../appointments/appointment.validation.js";
 import {
   adminDoctorIdParamSchema,
   changeUserRoleSchema,
   listApplicationsQuerySchema,
   listUsersQuerySchema,
-  listAdminBookingsQuerySchema,
-  listAdminTransactionsQuerySchema,
   rejectApplicationSchema,
 } from "./admin.validation.js";
 
@@ -144,7 +148,7 @@ export const getTopSpecialtyHandler = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const query = listAdminBookingsQuerySchema.parse(req.query);
+  const query = adminAppointmentsQuerySchema.parse(req.query);
   const data = await listAdminBookings(query);
 
   // Group by doctor specialty and calculate revenue
@@ -154,10 +158,10 @@ export const getTopSpecialtyHandler = async (
     const specialty = booking.clinic; // Use clinic as proxy or we can look up doctor specialty
     const amount = booking.fee;
 
-    if (!specialtyRevenue.has(specialty)) {
-      specialtyRevenue.set(specialty, { revenue: 0, count: 0 });
-    }
-    const existing = specialtyRevenue.get(specialty);
+    const existing = specialtyRevenue.get(specialty) ?? {
+      revenue: 0,
+      count: 0,
+    };
     specialtyRevenue.set(specialty, {
       revenue: existing.revenue + amount,
       count: existing.count + 1,
@@ -189,7 +193,7 @@ export const getAdminRevenueHandler = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const query = listAdminTransactionsQuerySchema.parse(req.query);
+  const query = adminTransactionsQuerySchema.parse(req.query);
   const data = await listAdminTransactions(query);
 
   const totalRevenue = data.transactions.reduce(

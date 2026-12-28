@@ -1,7 +1,6 @@
 "use client";
 
-import { Link } from "next/link";
-import { Check, Shield, Mobile, Layout } from "lucide-react";
+import { Check, Shield, Smartphone, Layout } from "lucide-react";
 
 function HowItWorksSection() {
   return (
@@ -36,7 +35,7 @@ function HowItWorksSection() {
             </li>
             <li className="flex items-start gap-4">
               <div className="w-10 h-10 rounded-xl bg-teal-50 flex items-center justify-center flex-shrink-0">
-                <Mobile className="h-5 w-5 text-teal-600" aria-hidden="true" />
+                <Smartphone className="h-5 w-5 text-teal-600" aria-hidden="true" />
               </div>
               <div>
                 <p className="font-medium text-slate-800">Consultation</p>

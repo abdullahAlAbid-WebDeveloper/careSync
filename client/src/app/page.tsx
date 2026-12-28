@@ -11,7 +11,7 @@ import {
   HeroSearchWithParams,
   HomeHero,
 } from "@/components/home/hero";
-import { HowItWorksSection } from "@/components/home/how-it-works-section";
+import HowItWorksSection from "@/components/home/how-it-works-section";
 import { TestimonialSlider } from "@/components/home/testimonial-slider";
 import { TrustMetrics } from "@/components/home/trust-metrics";
 import { DEFAULT_HOME_FILTERS, type RawSearchParams } from "@/lib/home-doctors";

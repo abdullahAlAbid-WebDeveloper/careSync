@@ -1,5 +1,6 @@
 import { Router } from "express";
 import adminRouter from "../modules/admin/admin.route.js";
+import aiRouter from "../modules/ai/ai.route.js";
 import analyticsRouter from "../modules/analytics/analytics.route.js";
 import appointmentRouter from "../modules/appointments/appointment.route.js";
 import departmentRouter from "../modules/departments/department.route.js";
@@ -12,6 +13,7 @@ import paymentsRouter from "../modules/payments/payment.route.js";
 
 const apiRouter = Router();
 
+apiRouter.use("/ai", aiRouter);
 apiRouter.use("/me", userRouter);
 apiRouter.use("/analytics", analyticsRouter);
 apiRouter.use("/appointments", appointmentRouter);

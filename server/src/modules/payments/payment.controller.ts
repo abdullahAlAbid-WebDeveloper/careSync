@@ -1,13 +1,12 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
 import { AppError } from "../../utils/AppError.js";
+import { PaymentModel, type PaymentDocument } from "./payment.model.js";
 import {
-  PaymentModel,
   createBookingPayment,
   getPaymentStatus,
   handlePaymentCallback,
   type PaymentCallbackKind,
-  type PaymentRecord,
   cancelUnpaidPayment,
 } from "./payment.service.js";
 import {
@@ -16,6 +15,8 @@ import {
   sslCallbackBodySchema,
   patientCancelSchema,
 } from "./payment.validation.js";
+
+type PaymentRecord = PaymentDocument & { _id: Types.ObjectId };
 
 function requireUser(req: Request) {
   if (!req.user) {

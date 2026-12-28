@@ -1,16 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, Loader2, Mic, Send, Sunrise } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useSession } from "@/lib/auth-client";
+import { API_URL } from "@/lib/api-client";
 import { API_ROUTES } from "@/lib/api-routes";
-import { aiQuerySchema, type AiSuggestionsResult, type AiQueryInput } from "@/lib/ai";
-
-const PAGE_SIZE = 20;
+import { aiQuerySchema, type AiSuggestionsResult } from "@/lib/ai";
 
 interface Message {
   id: string;
@@ -26,16 +22,20 @@ interface AiChatState {
   error: string | null;
 }
 
-function formatTimestamp(date: Date): string {
-  return date.toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+interface AiSuggestionsEnvelope {
+  success?: boolean;
+  data?: AiSuggestionsResult;
+  message?: string;
 }
 
-export function useAiChat(doctorId?: string) {
-  const { data: session, status: sessionStatus } = useSession();
+export function useAiChat() {
+  const { data: session, isPending } = useSession();
   const user = session?.user;
+  const sessionStatus = isPending
+    ? "loading"
+    : session
+      ? "authenticated"
+      : "unauthenticated";
 
   const [state, setState] = useState<AiChatState>({
     messages: [],
@@ -73,21 +73,43 @@ export function useAiChat(doctorId?: string) {
     try {
       const validated = aiQuerySchema.parse({ query: trimmed });
 
-      // Call the AI suggestions endpoint
-      const response = await fetch(`${API_ROUTES.ai.base}/suggestions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(user?.id ? { Authorization: `Bearer ${user.id}` } : {}),
-        },
-        body: JSON.stringify({ query: validated.query }),
+      const tokenResponse = await fetch("/api/auth/token", {
+        cache: "no-store",
       });
+      const tokenBody = (await tokenResponse
+        .json()
+        .catch(() => null)) as { token?: string } | null;
 
-      if (!response.ok) {
-        throw new Error("AI service temporarily unavailable");
+      if (!tokenResponse.ok || !tokenBody?.token) {
+        throw new Error(
+          "Your session could not be verified. Please sign in again.",
+        );
       }
 
-      const result: AiSuggestionsResult = await response.json();
+      // Call the AI suggestions endpoint
+      const response = await fetch(
+        `${API_URL}${API_ROUTES.ai.base}${API_ROUTES.ai.suggestions}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokenBody.token}`,
+          },
+          body: JSON.stringify({ query: validated.query }),
+        },
+      );
+
+      const payload = (await response
+        .json()
+        .catch(() => null)) as AiSuggestionsEnvelope | null;
+
+      if (!response.ok || !payload?.success || !payload.data) {
+        throw new Error(
+          payload?.message || "AI service temporarily unavailable",
+        );
+      }
+
+      const result = payload.data;
 
       // Add user message
       const userMessage: Message = {
@@ -106,14 +128,19 @@ export function useAiChat(doctorId?: string) {
       };
 
       setState((s) => ({
+        ...s,
         messages: [...s.messages, userMessage, assistantMessage],
         input: "",
         loading: false,
+        error: null,
       }));
-    } catch (error: any) {
+    } catch (error: unknown) {
       setState((s) => ({
         ...s,
-        error: error.message || "Failed to get AI response",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to get AI response",
         loading: false,
       }));
       toast.error("Failed to get AI response. Please try again.");

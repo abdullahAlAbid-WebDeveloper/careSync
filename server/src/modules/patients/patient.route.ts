@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireAuth, requireRole } from "../auth/auth.middleware.js";
 import {
   cancelPatientAppointmentHandler,
+  cancelPatientPaymentHandler,
   getPatientAppointmentsHandler,
   getPatientClinicalRecordHandler,
   getPatientClinicalRecordsHandler,

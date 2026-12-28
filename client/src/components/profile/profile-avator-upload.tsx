@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Upload, Loader2, Close } from "lucide-react";
 import { toast } from "sonner";
 
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+interface ImgbbUploadResponse {
+  success?: boolean;
+  data?: { imageUrl?: string };
+  message?: string;
+}
 
 export function useProfileAvatarUpload(
   currentImage: string | null,
@@ -33,12 +35,16 @@ export function useProfileAvatarUpload(
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = async () => {
-      if (typeof reader.result !== "string") return;
+      if (typeof reader.result !== "string") {
+        setIsUploading(false);
+        return;
+      }
 
       const base64String = reader.result.split(",")[1];
-      if (!base64String) return;
-
-      setIsUploading(true);
+      if (!base64String) {
+        setIsUploading(false);
+        return;
+      }
 
       try {
         const response = await fetch("/api/imgbb/upload", {
@@ -49,7 +55,9 @@ export function useProfileAvatarUpload(
           body: JSON.stringify({ image: base64String }),
         });
 
-        const result = (await response.json()).catch(() => null);
+        const result = (await response
+          .json()
+          .catch(() => null)) as ImgbbUploadResponse | null;
 
         if (result && result.success && result.data?.imageUrl) {
           setImageUrl(result.data.imageUrl);
@@ -60,7 +68,7 @@ export function useProfileAvatarUpload(
             result?.message || "Failed to upload avatar. Please try again.",
           );
         }
-      } catch (error: any) {
+      } catch {
         toast.error(
           "Failed to upload avatar. Please try again.",
         );

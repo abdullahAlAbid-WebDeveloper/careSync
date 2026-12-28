@@ -7,6 +7,7 @@ import {
 } from "../appointments/appointment.lifecycle.js";
 import {
   AppointmentModel,
+  type AppointmentDocument,
   type AppointmentStatus,
 } from "../appointments/appointment.model.js";
 import { DepartmentModel } from "../departments/department.model.js";
@@ -591,7 +592,7 @@ export async function cancelPatientPayment(
       { _id: payment.appointmentId, status: "pending" },
       { $set: { status: "cancelled" } },
       { returnDocument: "after" },
-    ).lean<AppointmentDocument | null>(),
+    ).lean<(AppointmentDocument & { _id: Types.ObjectId }) | null>(),
   ]);
 
   if (!cancelledAppointment) {
@@ -603,6 +604,14 @@ export async function cancelPatientPayment(
       );
     }
     throw new AppError("Appointment not found or already cancelled", 404);
+  }
+
+  if (!cancelledPayment) {
+    await AppointmentModel.updateOne(
+      { _id: cancelledAppointment._id, status: "cancelled" },
+      { $set: { status: "pending" } },
+    );
+    throw new AppError("Payment record not found", 404);
   }
 
   await releaseHeldSlot(cancelledPayment.slotId);

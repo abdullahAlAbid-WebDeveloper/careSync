@@ -9,6 +9,7 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  Loader2,
   LockKeyhole,
   Mail,
   Phone,
@@ -669,7 +670,7 @@ export default function RegisterPage() {
                   ✕
                 </button>
               </div>
-            })
+            )}
 
             {/* Upload button */}
             <button

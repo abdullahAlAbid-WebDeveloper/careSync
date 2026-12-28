@@ -183,7 +183,7 @@ function outcome(
   };
 }
 
-async function cancelUnpaidPayment(
+export async function cancelUnpaidPayment(
   payment: PaymentRecord,
   status: "Failed" | "Cancelled",
 ): Promise<void> {

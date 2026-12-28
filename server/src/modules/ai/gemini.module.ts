@@ -10,11 +10,23 @@ export type SafeUntrustedInput = z.infer<typeof safeUntrustedInputSchema>;
 
 export function isSafeQuery(query: string): boolean {
   const dangerousPatterns = [
-    /\\b(kill|harm|hurt|attack|bomb|weapon|drug)\b/i,
-    /\\b(suicide|self.harm|cut|overdose)\b/i,
+    /\b(kill|harm|hurt|attack|bomb|weapon|drug)\b/i,
+    /\b(suicide|self[\s-]?harm|cut|overdose)\b/i,
   ];
-  
+
   return !dangerousPatterns.some((pattern) => pattern.test(query));
+}
+
+const EMERGENCY_WARNING_PATTERNS = [
+  /\bchest\s*(pain|tightness|pressure)\b/i,
+  /\b(shortness of breath|difficulty breathing|can'?t breathe|cannot breathe|breathing difficulty)\b/i,
+  /\b(stroke|face drooping|slurred speech|sudden weakness|numbness on one side)\b/i,
+  /\b(heavy bleeding|severe bleeding|bleeding heavily)\b/i,
+  /\b(self[\s-]?harm|suicid\w*|kill myself|end my life)\b/i,
+];
+
+export function hasEmergencySigns(query: string): boolean {
+  return EMERGENCY_WARNING_PATTERNS.some((pattern) => pattern.test(query));
 }
 
 export function getEmergencyGuidance(): string {
@@ -26,7 +38,7 @@ export interface GeminiResponse {
   text: string;
 }
 
-export function getGeminiResponse(
+export async function getGeminiResponse(
   apiKey: string,
   prompt: string,
   systemInstruction?: string,

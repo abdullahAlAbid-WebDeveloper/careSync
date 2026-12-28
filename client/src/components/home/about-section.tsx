@@ -1,7 +1,6 @@
 "use client";
 
-import { Link } from "next/link";
-import { Info, Mail, Globe, Clock } from "lucide-react";
+import { Info, Globe, Clock } from "lucide-react";
 
 function AboutSection() {
   return (
