@@ -1,0 +1,1 @@
+Updated root README with project setup, live URL, and test login details

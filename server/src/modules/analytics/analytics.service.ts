@@ -8,6 +8,7 @@ import {
   DoctorProfileModel,
   type DoctorProfileDocument,
 } from "../doctors/doctor.model.js";
+import { PaymentModel } from "../payments/payment.model.js";
 
 type DoctorProfileRecord = DoctorProfileDocument & { _id: Types.ObjectId };
 
@@ -26,6 +27,8 @@ export interface AnalyticsData {
   prescriptionRate: number;
   averageConsultationDuration: number;
   averageRating: number;
+  paymentCollection: number;
+  refundedAmount: number;
 }
 
 interface AnalyticsSummaryAggregation {
@@ -34,6 +37,8 @@ interface AnalyticsSummaryAggregation {
   totalRevenue: number;
   prescriptionRate: number;
   averageConsultationDuration: number;
+  paymentCollection: number;
+  refundedAmount: number;
 }
 
 interface RatingAggregation {
@@ -52,9 +57,12 @@ const EMPTY_STATUS_COUNTS: Record<AppointmentStatus, number> = {
   "in-progress": 0,
   completed: 0,
   cancelled: 0,
+  paymentCollection: 0,
+  refundedAmount: 0,
 };
 
 const PAID_STATUSES = ["confirmed", "in-progress", "completed"];
+const REFUNDED_STATUS = "Refunded";
 
 async function getDoctorProfile(userId: string): Promise<DoctorProfileRecord> {
   const profile = await DoctorProfileModel.findOne({ userId }).lean<
@@ -266,6 +274,8 @@ export async function getDoctorAnalytics(
     totalRevenue: 0,
     prescriptionRate: 0,
     averageConsultationDuration: 0,
+    paymentCollection: 0,
+    refundedAmount: 0,
   };
   const averageRating = result?.rating[0]?.averageRating ?? profile.rating ?? 0;
 
@@ -277,5 +287,7 @@ export async function getDoctorAnalytics(
     },
     monthlyTrends: result?.monthly ?? [],
     averageRating: Math.round(averageRating * 100) / 100,
+    paymentCollection: summary.paymentCollection,
+    refundedAmount: summary.refundedAmount,
   };
 }

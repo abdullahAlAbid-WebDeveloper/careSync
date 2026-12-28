@@ -13,6 +13,7 @@ import {
   type UserProfile,
 } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import { useProfileAvatarUpload } from "@/components/profile/profile-avator-upload";
 
 const EMPTY_PROFILE: UserProfile = {
   name: "",
@@ -222,9 +223,29 @@ export default function ProfileSettings() {
           aria-label="Profile details"
           className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6"
         >
-          <div className="mb-6 flex items-center gap-4">
-            <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-bold text-teal-700">
-              {getInitials(profile.name || user.name || "User")}
+          <div className="mb-6 flex flex-col sm:flex-row items-center gap-4">
+            <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-bold text-teal-700">
+              {profile.imageUrl
+                ? ({ imageUrl } as any).src
+                  ? (
+                      <img
+                        src={profile.imageUrl}
+                        alt="Profile"
+                        className="h-full w-full object-cover rounded"
+                      >
+                    )
+                    : (
+                      <div
+                        className="flex items-center justify-center"
+                      >
+                        {getInitials(profile.name || user.name || "User")}
+                      </div>
+                    )
+                : (
+                    <div>
+                      {getInitials(profile.name || user.name || "User")}
+                    </div>
+                  )}
             </div>
             <div className="min-w-0">
               <p className="truncate font-medium text-slate-900">
@@ -234,6 +255,27 @@ export default function ProfileSettings() {
                 {getRoleLabel(user.role)}
               </span>
             </div>
+          </div>
+
+          {/* Avatar Upload Section */}
+          <div className="mt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setEditing(true)}
+            >
+              {profile.imageUrl ? "Change Avatar" : "Add Avatar"}
+            </Button>
+            {profile.imageUrl && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="ml-2"
+                onClick={() => useProfileAvatarUpload(profile.imageUrl, (url) => setProfile({ ...profile, imageUrl: url }))}
+              >
+                Remove
+              </Button>
+            )}
           </div>
 
           <dl className="grid gap-4 text-sm sm:grid-cols-2">

@@ -1,0 +1,190 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+
+export default function AssistantPage() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get("q") || "";
+
+  const [messages, setMessages] = useState<
+    Array<{ role: "user" | "assistant"; content: string }>
+>(() => {
+  if (initialQuery) {
+    return [
+      { role: "user", content: initialQuery },
+      { role: "assistant", content: "Loading..." },
+    ];
+  }
+  return [{ role: "assistant", content: "Hello! I'm CareSync's AI health assistant. How can I help you today?" }];
+});
+
+const [input, setInput] = useState(initialQuery || "");
+const inputRef = useRef<HTMLTextAreaElement>(null);
+const isLoadingRef = useRef(false);
+const queryClient = useQueryClient();
+
+const sendMessage = async () => {
+  if (!input.trim() || isLoadingRef.current) return;
+
+  const userMessage = input.trim();
+  setMessages((prev) => [
+    ...prev,
+    { role: "user", content: userMessage },
+  ]);
+  setInput("");
+  inputRef.current?.blur();
+  isLoadingRef.current = true;
+
+  try {
+    // Call the API
+    const response = await fetch(`${pathname}/api/assistant`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query: userMessage }),
+    });
+
+    const data = await response.json();
+
+    if (data.success && data.data) {
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: data.data.suggestions },
+      ]);
+    } else {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "Sorry, I'm having trouble processing your request. Please try again.",
+        },
+      ]);
+    }
+  } catch (error) {
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "assistant",
+        content: "Connection error. Please check your internet and try again.",
+      },
+    ]);
+  } finally {
+    isLoadingRef.current = false;
+    // Reset scroll after a brief delay
+    setTimeout(() => {
+      window.scrollTo(0, document.body.scrollHeight);
+    }, 100);
+  }
+};
+
+const handleKeyDown = (e: React.KeyboardEvent) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+};
+
+return (
+  <div className="min-h-screen bg-background py-12">
+    <div className="max-w-2xl mx-auto px-4">
+      {/* Chat Header */}
+      <div className="mb-6 p-4 rounded-lg border border-slate-200 bg-white shadow-sm">
+        <h1 className="text-xl font-bold text-slate-900 mb-2">
+          AI Health Assistant
+        </h1>
+        <p className="text-slate-500 text-sm">
+          I can help you find doctors, learn about symptoms, and understand your
+          health concerns. I'm not a doctor - always consult a healthcare professional
+          for medical advice.
+        </p>
+      </div>
+
+      {/* Chat Messages */}
+      <div className="h-[600px] overflow-y-auto space-y-4 pb-8">
+        {messages.map((msg, index) => (
+          <div
+            key={index}
+            className={`max-w-2xl mx-auto px-4 py-3 rounded-lg ${
+              msg.role === "user"
+                ? "bg-te-100 text-te-800 justify-end items-end"
+                : "bg-white text-slate-900 border border-slate-200"
+            }`}
+          >
+            <p className="text-sm line-clamp-4">{msg.content}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Input Area */}
+      <div className="p-4 bg-white border-t border-slate-200">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendMessage();
+          }}
+          className="flex gap-3"
+        >
+          <textarea
+            ref={inputRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Type your health question here..."
+            rows={1}
+            maxRows={5}
+            className="flex-1 px-4 py-2 border border-slate-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
+            aria-label="Message the AI assistant"
+            required
+          />
+          <button
+            type="submit"
+            disabled={isLoadingRef.current}
+            className="bg-teal-600 text-white py-2 px-4 rounded-r-lg hover:bg-teal-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-disabled={isLoadingRef.current}
+          >
+            {isLoadingRef.current ? "Sending..." : "Send"}
+          </button>
+        </form>
+
+        {/* Suggestions */}
+        {initialQuery && !isLoadingRef.current && (
+          <div className="mt-3 pt-3 border-t border-slate-200/50 text-center text-sm text-slate-500">
+            <p>Ask me about:</p>
+            <ul className="inline-block gap-2 mt-1">
+              <li>
+                <button
+                  onClick={() => setInput("")}
+                  className="underline hover:text-teal-600"
+                >
+                  General health questions
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => setInput("")}
+                  className="underline hover:text-teal-600"
+                >
+                  Find a doctor
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => setInput("")}
+                  className="underline hover:text-teal-600"
+                >
+                  Symptoms info
+                </button>
+              </li>
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  </div>
+);
+}

@@ -152,10 +152,15 @@ export const getTopSpecialtyHandler = async (
   const data = await listAdminBookings(query);
 
   // Group by doctor specialty and calculate revenue
+  // We need to look up the doctor's specialty from the doctor model
   const specialtyRevenue = new Map<string, { revenue: number; count: number }>();
 
   for (const booking of data.bookings) {
-    const specialty = booking.clinic; // Use clinic as proxy or we can look up doctor specialty
+    // Get doctor specialty from the doctor record
+    const doctor = await data.doctors?.find(
+      (d: any) => d._id?.toString() === booking.doctorId?.toString()
+    );
+    const specialty = doctor?.specialty || booking.clinic || "General";
     const amount = booking.fee;
 
     const existing = specialtyRevenue.get(specialty) ?? {

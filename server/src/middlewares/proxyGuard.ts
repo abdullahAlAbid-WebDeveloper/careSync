@@ -1,0 +1,1 @@
+Server-side route guard middleware for authentication
