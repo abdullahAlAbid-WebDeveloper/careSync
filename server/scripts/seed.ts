@@ -1,7 +1,8 @@
-import { DoctorProfileModel } from "../modules/doctors/doctor.model.js";
-import { UserModel } from "../modules/users/user.model.js";
-import { DepartmentModel } from "../modules/departments/department.model.js";
-import { ReviewModel } from "../modules/reviews/review.model.js";
+import { DepartmentModel } from "../src/modules/departments/department.model";
+import { DoctorProfileModel } from "../src/modules/doctors/doctor.model";
+import { ReviewModel } from "../src/modules/reviews/review.model";
+import { UserModel } from "../src/modules/users/user.model";
+
 
 async function seed() {
   console.log("Starting database seed...");
@@ -30,11 +31,9 @@ async function seed() {
   // 2. Create Admin User
   const adminExists = await UserModel.findOne({ email: "admin@caresync.bd" });
   if (!adminExists) {
-    const adminPassword = "Admin123!";
     await UserModel.create({
       name: "Super Admin",
       email: "admin@caresync.bd",
-      password: adminPassword, // Hashed by better-auth
       role: "admin",
       status: "active",
     });
@@ -47,7 +46,6 @@ async function seed() {
     const doctorUser = await UserModel.create({
       name: "Dr. Test Doctor",
       email: "doctor@caresync.bd",
-      password: "Doctor123!", // Hashed by better-auth
       role: "doctor",
       status: "active",
     });
@@ -77,7 +75,6 @@ async function seed() {
     await UserModel.create({
       name: "Test Patient",
       email: "patient@caresync.bd",
-      password: "Patient123!", // Hashed by better-auth
       role: "patient",
       status: "active",
     });

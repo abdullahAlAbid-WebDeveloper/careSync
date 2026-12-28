@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-export const GeminiDisclaimer = "This AI assistant provides general guidance only. For medical emergencies, call 999 immediately.";
+export const GeminiDisclaimer =
+  "This AI assistant provides general guidance only. For medical emergencies, call 999 immediately.";
 
 export const safeUntrustedInputSchema = z.object({
   query: z.string().trim().min(1).max(500),
@@ -22,7 +23,9 @@ const EMERGENCY_WARNING_PATTERNS = [
   /\b(shortness of breath|difficulty breathing|can'?t breathe|cannot breathe|breathing difficulty)\b/i,
   /\b(stroke|face drooping|slurred speech|sudden weakness|numbness on one side)\b/i,
   /\b(heavy bleeding|severe bleeding|bleeding heavily)\b/i,
-  /\b(self[\s-]?harm|suicid\w*|kill myself|end my life)\b/i,
+  /\b(self[\s-]?harm|suicid\w*|kill myself|end my life|want to die)\b/i,
+  /\boverdos\w*\b/i,
+  /\b(cut|cutting|hurt|hurting|harm|harming)\s+myself\b/i,
 ];
 
 export function hasEmergencySigns(query: string): boolean {
@@ -33,7 +36,6 @@ export function getEmergencyGuidance(): string {
   return "If you are experiencing a medical emergency, please call 999 (or your local emergency number) immediately. If you are feeling overwhelmed or in crisis, reach out to a trusted person or mental health professional for support.";
 }
 
-// NEW: Gemini API call function - reads model from env
 export interface GeminiResponse {
   text: string;
 }
@@ -43,39 +45,39 @@ export async function getGeminiResponse(
   prompt: string,
   systemInstruction?: string,
 ): Promise<GeminiResponse> {
-  // Read model name from environment, default to gemini-3.8-flash
   const modelName = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-  
-  // Current Gemini API v1beta format: models/{modelName}:generateContent
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-  
-  const payload = {
-    systemInstruction,
-    contents: [{
-      parts: [{ text: prompt }]
-    }]
-  };
-  
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+
   const response = await fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      systemInstruction: systemInstruction
+        ? { parts: [{ text: systemInstruction }] }
+        : undefined,
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+    }),
   });
-  
+
   if (!response.ok) {
     const errorText = await response.text();
     throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
   }
-  
-  const data = await response.json();
-  
-  if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
+
+  const data = (await response.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+
+  const text = data.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text ?? "")
+    .join("");
+
+  if (!text) {
     throw new Error("Gemini API returned no valid response");
   }
-  
-  const text = data.candidates[0].content.parts[0].text;
-  
+
   return { text };
 }
