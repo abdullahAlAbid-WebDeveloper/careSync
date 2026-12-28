@@ -2,7 +2,8 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { aiRateLimiter } from "../../middlewares/rateLimiter.js";
 import { requireAuth } from "../auth/auth.middleware.js";
 import { safeUntrustedInputSchema } from "./gemini.module.js";
-import { getAISuggestions } from "./ai.service.js";
+import { getAISuggestions, type DoctorSuggestion } from "./ai.service.js";
+import { DoctorProfileModel } from "../doctors/doctor.model.js";
 
 const aiRouter = Router();
 
@@ -15,14 +16,24 @@ aiRouter.post(
     try {
       const validated = safeUntrustedInputSchema.parse(req.body);
 
-      // TODO: replace with approved doctors loaded from MongoDB
-      const approvedDoctors = [
-        { id: "1", name: "Rahman", specialty: "Cardiology" },
-        { id: "2", name: "Islam", specialty: "General Medicine" },
-        { id: "3", name: "Khan", specialty: "Orthopedics" },
-      ];
+      // Real approved doctors from MongoDB, never invented
+      const approvedDoctors = await DoctorProfileModel.find({
+        verificationStatus: "approved",
+      })
+        .limit(5)
+        .select("specialty userId")
+        .populate("userId", "name")
+        .lean();
 
-      const result = await getAISuggestions(validated.query, approvedDoctors);
+      const suggestions: DoctorSuggestion[] = approvedDoctors.map((doc) => ({
+        id: String(doc._id),
+        name:
+          (doc.userId as unknown as { name?: string } | null)?.name ??
+          "Verified specialist",
+        specialty: doc.specialty || "General Medicine",
+      }));
+
+      const result = await getAISuggestions(validated.query, suggestions);
 
       res.status(200).json({
         success: true,

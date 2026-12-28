@@ -8,7 +8,6 @@ import {
   DoctorProfileModel,
   type DoctorProfileDocument,
 } from "../doctors/doctor.model.js";
-import { PaymentModel } from "../payments/payment.model.js";
 
 type DoctorProfileRecord = DoctorProfileDocument & { _id: Types.ObjectId };
 
@@ -57,12 +56,9 @@ const EMPTY_STATUS_COUNTS: Record<AppointmentStatus, number> = {
   "in-progress": 0,
   completed: 0,
   cancelled: 0,
-  paymentCollection: 0,
-  refundedAmount: 0,
 };
 
 const PAID_STATUSES = ["confirmed", "in-progress", "completed"];
-const REFUNDED_STATUS = "Refunded";
 
 async function getDoctorProfile(userId: string): Promise<DoctorProfileRecord> {
   const profile = await DoctorProfileModel.findOne({ userId }).lean<

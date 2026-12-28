@@ -15,6 +15,7 @@ import {
   listAdminBookings,
   listAdminTransactions,
 } from "../appointments/appointment.service.js";
+import { DoctorProfileModel } from "../doctors/doctor.model.js";
 import {
   adminAppointmentsQuerySchema,
   adminTransactionsQuerySchema,
@@ -156,10 +157,12 @@ export const getTopSpecialtyHandler = async (
   const specialtyRevenue = new Map<string, { revenue: number; count: number }>();
 
   for (const booking of data.bookings) {
-    // Get doctor specialty from the doctor record
-    const doctor = await data.doctors?.find(
-      (d: any) => d._id?.toString() === booking.doctorId?.toString()
-    );
+    // Look up the doctor's specialty for accurate grouping
+    const doctor = await DoctorProfileModel.findOne({
+      userId: booking.doctorId,
+    })
+      .select("specialty")
+      .lean();
     const specialty = doctor?.specialty || booking.clinic || "General";
     const amount = booking.fee;
 
