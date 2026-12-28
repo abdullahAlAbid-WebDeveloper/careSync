@@ -8,7 +8,7 @@ export default function ContactPage() {
   const handleSubmit = () => {
     setShowSent(true);
     // Reset after 3 seconds
-    const timer = setTimeout(() => setShowSent(false), 3000);
+    setTimeout(() => setShowSent(false), 3000);
     return false;
   };
 

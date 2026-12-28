@@ -163,7 +163,7 @@ export const getTopSpecialtyHandler = async (
     })
       .select("specialty")
       .lean();
-    const specialty = doctor?.specialty || booking.clinic || "General";
+    const specialty = doctor?.specialty || "General";
     const amount = booking.fee;
 
     const existing = specialtyRevenue.get(specialty) ?? {

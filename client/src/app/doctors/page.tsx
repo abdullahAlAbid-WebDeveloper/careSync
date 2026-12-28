@@ -310,7 +310,6 @@ function DoctorsSearch() {
 function Rating({ rating }: { rating: number }) {
   const fullStars = Math.floor(rating);
   const hasHalfStar = rating % 1 !== 0;
-  const emptyStars = 5 - Math.ceil(rating);
 
   const stars = [];
   for (let i = 0; i < 5; i++) {

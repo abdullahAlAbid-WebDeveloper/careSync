@@ -1,16 +1,10 @@
 import mongoose from "mongoose";
 import request from "supertest";
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import app from "../src/app.js";
 import { AppointmentModel } from "../src/modules/appointments/appointment.model.js";
 import { DepartmentModel } from "../src/modules/departments/department.model.js";
+import { PaymentModel } from "../src/modules/payments/payment.model.js";
 import { DoctorProfileModel } from "../src/modules/doctors/doctor.model.js";
 import { UserModel } from "../src/modules/users/user.model.js";
 import type { Role } from "../src/types/auth.js";
@@ -34,11 +28,7 @@ async function authHeader(user: { _id: mongoose.Types.ObjectId }) {
   return `Bearer ${token}`;
 }
 
-async function createDoctor(
-  departmentId: string,
-  name: string,
-  rating = 0,
-) {
+async function createDoctor(departmentId: string, name: string, rating = 0) {
   const suffix = new mongoose.Types.ObjectId().toString();
   const user = await UserModel.create({
     name,
@@ -105,6 +95,7 @@ beforeEach(async () => {
     UserModel.deleteMany({}),
     DepartmentModel.deleteMany({}),
     DoctorProfileModel.deleteMany({}),
+    PaymentModel.deleteMany({}),
     AppointmentModel.deleteMany({}),
   ]);
 });
@@ -133,13 +124,23 @@ describe("Doctor analytics", () => {
       { $set: { verificationStatus: "pending" } },
     );
 
-    await createAppointment({
+    const appt1 = await createAppointment({
       patientId: patient._id,
       doctorId: doctorProfile._id,
       doctorName: "Dr. Ayesha Rahman",
       status: "confirmed",
       startAt: "2026-01-15T10:00:00+06:00",
       fee: 1000,
+    });
+    await PaymentModel.create({
+      appointmentId: appt1._id,
+      slotId: appt1.slotId,
+      doctorId: doctorProfile._id,
+      currency: "BDT",
+      patientId: patient._id,
+      amount: 1000,
+      status: "Paid",
+      transactionId: `txn-${appt1._id}`,
     });
     await createAppointment({
       patientId: patient._id,
@@ -149,7 +150,7 @@ describe("Doctor analytics", () => {
       startAt: "2026-01-20T10:00:00+06:00",
       fee: 900,
     });
-    await createAppointment({
+    const appt3 = await createAppointment({
       patientId: patient._id,
       doctorId: doctorProfile._id,
       doctorName: "Dr. Ayesha Rahman",
@@ -159,7 +160,17 @@ describe("Doctor analytics", () => {
       fee: 1200,
       prescription: "Diagnosis: Stable angina",
     });
-    await createAppointment({
+    await PaymentModel.create({
+      appointmentId: appt3._id,
+      slotId: appt1.slotId,
+      doctorId: doctorProfile._id,
+      currency: "BDT",
+      patientId: patient._id,
+      amount: 1200,
+      status: "Paid",
+      transactionId: `txn-${appt3._id}`,
+    });
+    const appt4 = await createAppointment({
       patientId: patient._id,
       doctorId: doctorProfile._id,
       doctorName: "Dr. Ayesha Rahman",
@@ -168,6 +179,16 @@ describe("Doctor analytics", () => {
       durationMinutes: 20,
       fee: 1400,
     });
+    await PaymentModel.create({
+      appointmentId: appt4._id,
+      patientId: patient._id,
+      slotId: appt1.slotId,
+      doctorId: doctorProfile._id,
+      currency: "BDT",
+      amount: 1400,
+      status: "Paid",
+      transactionId: `txn-${appt4._id}`,
+    });
     await createAppointment({
       patientId: patient._id,
       doctorId: doctorProfile._id,
@@ -175,6 +196,24 @@ describe("Doctor analytics", () => {
       status: "cancelled",
       startAt: "2026-03-05T10:00:00+06:00",
       fee: 800,
+    });
+    const otherAppt = await createAppointment({
+      patientId: patient._id,
+      doctorId: otherProfile._id,
+      doctorName: "Dr. Imran Hossain",
+      status: "confirmed",
+      startAt: "2026-04-01T10:00:00+06:00",
+      fee: 5000,
+    });
+    await PaymentModel.create({
+      appointmentId: otherAppt._id,
+      slotId: otherAppt.slotId,
+      patientId: patient._id,
+      doctorId: otherProfile._id,
+      amount: 5000,
+      currency: "BDT",
+      status: "Paid",
+      transactionId: `txn-${otherAppt._id}`,
     });
     await createAppointment({
       patientId: patient._id,
@@ -222,7 +261,7 @@ describe("Doctor analytics", () => {
       .set("Authorization", await authHeader(otherDoctor));
     expect(otherResponse.status).toBe(200);
     expect(otherResponse.body.data).toMatchObject({
-      totalAppointments: 1,
+      totalAppointments: 2,
       totalRevenue: 5000,
       averageRating: 3.2,
     });

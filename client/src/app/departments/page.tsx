@@ -14,7 +14,6 @@ export default function DepartmentsPage() {
   ];
 
   const [selectedDepartment, setSelectedDepartment] = useState("");
-  const [showFilters, setShowFilters] = useState(false);
 
   return (
     <div className="min-h-screen bg-background py-12">
