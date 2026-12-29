@@ -431,10 +431,9 @@ async function findUserIdsForSearch(search: string): Promise<Types.ObjectId[]> {
   return users.map((user) => user._id);
 }
 
-export async function listAdminBookings(
+async function buildAdminBookingMatch(
   query: AdminAppointmentsQuery,
-): Promise<AdminBookingsList> {
-  await releaseExpiredHolds();
+): Promise<Record<string, unknown>> {
   const match: Record<string, unknown> = {};
 
   if (query.status) {
@@ -450,6 +449,15 @@ export async function listAdminBookings(
       ...(userIds.length ? [{ patientId: { $in: userIds } }] : []),
     ];
   }
+
+  return match;
+}
+
+export async function listAdminBookings(
+  query: AdminAppointmentsQuery,
+): Promise<AdminBookingsList> {
+  await releaseExpiredHolds();
+  const match = await buildAdminBookingMatch(query);
 
   const [appointments, total] = await Promise.all([
     AppointmentModel.find(match)
@@ -474,6 +482,76 @@ export async function listAdminBookings(
       };
     }),
     pagination: buildPagination(total, query.skip, query.limit),
+  };
+}
+
+interface SpecialtyRevenueRow {
+  _id: string;
+  revenue: number;
+  bookings: number;
+}
+
+export interface AdminTopSpecialties {
+  topSpecialties: Array<{
+    specialty: string;
+    revenue: number;
+    bookings: number;
+  }>;
+  totalRevenue: number;
+}
+
+export async function getAdminTopSpecialties(
+  query: AdminAppointmentsQuery,
+): Promise<AdminTopSpecialties> {
+  await releaseExpiredHolds();
+  const match = await buildAdminBookingMatch(query);
+
+  // booking.doctorId stores the DoctorProfile _id, so join profiles directly
+  // on _id and group every matching booking in MongoDB (not just one page).
+  const rows = await AppointmentModel.aggregate<SpecialtyRevenueRow>([
+    { $match: match },
+    {
+      $lookup: {
+        from: DoctorProfileModel.collection.name,
+        localField: "doctorId",
+        foreignField: "_id",
+        as: "doctor",
+      },
+    },
+    {
+      $unwind: {
+        path: "$doctor",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
+    {
+      $group: {
+        _id: {
+          $cond: [
+            {
+              $gt: [
+                { $strLenCP: { $ifNull: ["$doctor.specialty", ""] } },
+                0,
+              ],
+            },
+            "$doctor.specialty",
+            "General",
+          ],
+        },
+        revenue: { $sum: "$fee" },
+        bookings: { $sum: 1 },
+      },
+    },
+    { $sort: { revenue: -1, _id: 1 } },
+  ]);
+
+  return {
+    topSpecialties: rows.slice(0, 5).map((row) => ({
+      specialty: row._id,
+      revenue: row.revenue,
+      bookings: row.bookings,
+    })),
+    totalRevenue: rows.reduce((sum, row) => sum + row.revenue, 0),
   };
 }
 
@@ -568,6 +646,75 @@ export async function listAdminTransactions(
       type: "appointment",
     })),
     pagination: buildPagination(total, query.skip, query.limit),
+  };
+}
+
+interface RevenueSummaryRow {
+  _id: null;
+  totalRevenue: number;
+  paidTransactions: number;
+}
+
+export interface AdminRevenueSummary {
+  totalRevenue: number;
+  paidTransactions: number;
+}
+
+export async function getAdminRevenueSummary(
+  query: AdminTransactionsQuery,
+): Promise<AdminRevenueSummary> {
+  // Revenue is the sum of every Paid payment in MongoDB (not a page of the
+  // transaction list), so failed, cancelled, unpaid and refunded rows are
+  // excluded.
+  const pipeline: PipelineStage[] = [{ $match: { status: "Paid" } }];
+
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), "i");
+    pipeline.push(
+      {
+        $lookup: {
+          from: "user",
+          localField: "patientId",
+          foreignField: "_id",
+          as: "patient",
+        },
+      },
+      { $unwind: { path: "$patient", preserveNullAndEmptyArrays: true } },
+      {
+        $lookup: {
+          from: "appointments",
+          localField: "appointmentId",
+          foreignField: "_id",
+          as: "appointment",
+        },
+      },
+      { $unwind: { path: "$appointment", preserveNullAndEmptyArrays: true } },
+      {
+        $match: {
+          $or: [
+            { "patient.name": pattern },
+            { "patient.email": pattern },
+            { "appointment.doctorName": pattern },
+            { transactionId: pattern },
+          ],
+        },
+      },
+    );
+  }
+
+  pipeline.push({
+    $group: {
+      _id: null,
+      totalRevenue: { $sum: "$amount" },
+      paidTransactions: { $sum: 1 },
+    },
+  });
+
+  const [summary] = await PaymentModel.aggregate<RevenueSummaryRow>(pipeline);
+
+  return {
+    totalRevenue: summary?.totalRevenue ?? 0,
+    paidTransactions: summary?.paidTransactions ?? 0,
   };
 }
 

@@ -58,7 +58,7 @@ function getCredentials(): { storeId: string; storePassword: string } {
 }
 
 export function getApiBaseUrl(): string {
-  return (env.API_URL ?? `http://localhost:${env.PORT}`).replace(/\/$/, "");
+  return env.API_URL.replace(/\/$/, "");
 }
 
 export async function createSslSession(

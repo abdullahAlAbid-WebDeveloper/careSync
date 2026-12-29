@@ -1,8 +1,13 @@
 import { API_ROUTES } from "@/lib/api-routes";
 
-export const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
-).replace(/\/$/, "");
+const rawApiUrl = process.env.NEXT_PUBLIC_API_URL;
+
+if (!rawApiUrl) {
+  throw new Error("NEXT_PUBLIC_API_URL must be set in environment variables");
+}
+
+export const API_URL = rawApiUrl.replace(/\/$/, "");
+console.log(API_URL);
 
 export interface ApiEnvelope<T> {
   success: boolean;

@@ -39,7 +39,7 @@ export default function AboutPage() {
         <div className="mt-8 pt-8 border-t border-slate-200/50">
           <h2 className="text-xl font-medium text-slate-600 mb-4">Contact Us</h2>
           <p className="text-slate-500">
-            Have questions or feedback? Reach out to us at info@caresync.example.com
+            Have questions or feedback? Reach out to us at support@caresync.com
           </p>
           <button
             onClick={() => setShowContact(true)}

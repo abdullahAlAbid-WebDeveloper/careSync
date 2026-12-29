@@ -91,9 +91,13 @@ export interface HomeDoctorsResult {
   error: string | null;
 }
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
-).replace(/\/$/, "");
+const rawApiUrl = process.env.NEXT_PUBLIC_API_URL;
+
+if (!rawApiUrl) {
+  throw new Error("NEXT_PUBLIC_API_URL must be set in environment variables");
+}
+
+const API_URL = rawApiUrl.replace(/\/$/, "");
 
 function firstValue(value: string | string[] | undefined): string {
   if (Array.isArray(value)) {

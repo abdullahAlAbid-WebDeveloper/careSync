@@ -73,27 +73,13 @@ export function useAiChat() {
     try {
       const validated = aiQuerySchema.parse({ query: trimmed });
 
-      const tokenResponse = await fetch("/api/auth/token", {
-        cache: "no-store",
-      });
-      const tokenBody = (await tokenResponse
-        .json()
-        .catch(() => null)) as { token?: string } | null;
-
-      if (!tokenResponse.ok || !tokenBody?.token) {
-        throw new Error(
-          "Your session could not be verified. Please sign in again.",
-        );
-      }
-
-      // Call the AI suggestions endpoint
+      // Call the AI suggestions endpoint (public, rate limited per IP)
       const response = await fetch(
         `${API_URL}${API_ROUTES.ai.base}${API_ROUTES.ai.suggestions}`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${tokenBody.token}`,
           },
           body: JSON.stringify({ query: validated.query }),
         },

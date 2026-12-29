@@ -12,10 +12,10 @@ import {
   suspendUser,
 } from "./admin.service.js";
 import {
-  listAdminBookings,
+  getAdminRevenueSummary,
+  getAdminTopSpecialties,
   listAdminTransactions,
 } from "../appointments/appointment.service.js";
-import { DoctorProfileModel } from "../doctors/doctor.model.js";
 import {
   adminAppointmentsQuerySchema,
   adminTransactionsQuerySchema,
@@ -150,49 +150,11 @@ export const getTopSpecialtyHandler = async (
   res: Response,
 ): Promise<void> => {
   const query = adminAppointmentsQuerySchema.parse(req.query);
-  const data = await listAdminBookings(query);
-
-  // Group by doctor specialty and calculate revenue
-  // We need to look up the doctor's specialty from the doctor model
-  const specialtyRevenue = new Map<string, { revenue: number; count: number }>();
-
-  for (const booking of data.bookings) {
-    // Look up the doctor's specialty for accurate grouping
-    const doctor = await DoctorProfileModel.findOne({
-      userId: booking.doctorId,
-    })
-      .select("specialty")
-      .lean();
-    const specialty = doctor?.specialty || "General";
-    const amount = booking.fee;
-
-    const existing = specialtyRevenue.get(specialty) ?? {
-      revenue: 0,
-      count: 0,
-    };
-    specialtyRevenue.set(specialty, {
-      revenue: existing.revenue + amount,
-      count: existing.count + 1,
-    });
-  }
-
-  const sortedSpecialties = Array.from(specialtyRevenue.entries())
-    .sort((a, b) => b[1].revenue - a[1].revenue)
-    .slice(0, 5);
+  const data = await getAdminTopSpecialties(query);
 
   res.status(200).json({
     success: true,
-    data: {
-      topSpecialties: sortedSpecialties.map(([specialty, stats]) => ({
-        specialty,
-        revenue: stats.revenue,
-        bookings: stats.count,
-      })),
-      totalRevenue: Array.from(specialtyRevenue.values()).reduce(
-        (sum, s) => sum + s.revenue,
-        0,
-      ),
-    },
+    data,
     message: "Top specialties retrieved",
   });
 };
@@ -202,19 +164,18 @@ export const getAdminRevenueHandler = async (
   res: Response,
 ): Promise<void> => {
   const query = adminTransactionsQuerySchema.parse(req.query);
-  const data = await listAdminTransactions(query);
-
-  const totalRevenue = data.transactions.reduce(
-    (sum, tx) => sum + tx.amount,
-    0,
-  );
+  const [data, summary] = await Promise.all([
+    listAdminTransactions(query),
+    getAdminRevenueSummary(query),
+  ]);
 
   res.status(200).json({
     success: true,
     data: {
       transactions: data.transactions,
-      totalRevenue,
+      totalRevenue: summary.totalRevenue,
       totalTransactions: data.pagination.total,
+      paidTransactions: summary.paidTransactions,
     },
     message: "Admin revenue retrieved",
   });

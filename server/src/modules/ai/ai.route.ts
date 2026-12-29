@@ -1,16 +1,15 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { aiRateLimiter } from "../../middlewares/rateLimiter.js";
-import { requireAuth } from "../auth/auth.middleware.js";
 import { safeUntrustedInputSchema } from "./gemini.module.js";
 import { getAISuggestions, type DoctorSuggestion } from "./ai.service.js";
 import { DoctorProfileModel } from "../doctors/doctor.model.js";
 
 const aiRouter = Router();
 
-// AI assistant endpoint - requires authentication and is rate limited
+// AI assistant endpoint - public (the assistant page is accessible without
+// login) and rate limited per IP. Input is validated and treated as untrusted.
 aiRouter.post(
   "/suggestions",
-  requireAuth,
   aiRateLimiter,
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

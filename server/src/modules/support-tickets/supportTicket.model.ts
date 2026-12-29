@@ -18,7 +18,9 @@ export const TICKET_STATUSES = [
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 export interface SupportTicketDocument {
-  userId: Types.ObjectId;
+  userId?: Types.ObjectId;
+  name?: string;
+  email?: string;
   subject: string;
   message: string;
   category: TicketCategory;
@@ -32,9 +34,10 @@ const supportTicketSchema = new Schema<SupportTicketDocument>(
     userId: {
       type: Schema.Types.ObjectId,
       ref: "User",
-      required: true,
       index: true,
     },
+    name: { type: String, trim: true, maxlength: 100 },
+    email: { type: String, trim: true, lowercase: true, maxlength: 150 },
     subject: { type: String, required: true, trim: true, maxlength: 150 },
     message: { type: String, required: true, trim: true, maxlength: 2000 },
     category: {

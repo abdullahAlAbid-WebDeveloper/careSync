@@ -13,7 +13,7 @@ const app = express();
 app.disable("x-powered-by");
 
 app.use(helmet());
-const allowedOrigins = ["http://localhost:3000", env.CLIENT_URL];
+const allowedOrigins = [env.CLIENT_URL].filter(Boolean);
 
 // SSLCommerz POSTs payment callbacks from its own gateway origins. Those
 // server-to-server callbacks do not use the client origin, so they must not be

@@ -6,6 +6,7 @@ export interface UserDocument {
   email: string;
   emailVerified?: boolean;
   image?: string;
+  password?: string;
   role: Role;
   status: UserStatus;
   phone?: string;
@@ -26,6 +27,7 @@ const userSchema = new Schema<UserDocument>(
     },
     emailVerified: { type: Boolean, default: false },
     image: { type: String },
+    password: { type: String },
     role: {
       type: String,
       enum: ROLES,

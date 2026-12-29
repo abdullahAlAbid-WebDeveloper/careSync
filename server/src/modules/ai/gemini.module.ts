@@ -45,7 +45,11 @@ export async function getGeminiResponse(
   prompt: string,
   systemInstruction?: string,
 ): Promise<GeminiResponse> {
-  const modelName = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const configuredModel = process.env.GEMINI_MODEL?.trim();
+  const modelName = (configuredModel || "gemini-3.5-flash-lite").replace(
+    /^models\//,
+    "",
+  );
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
 
   const response = await fetch(url, {
@@ -60,6 +64,9 @@ export async function getGeminiResponse(
         : undefined,
       contents: [{ role: "user", parts: [{ text: prompt }] }],
     }),
+    // Never let a slow upstream call hang the API request; the service falls
+    // back to its rule-based response when this rejects.
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!response.ok) {

@@ -46,30 +46,10 @@ const sendMessage = async () => {
   setSending(true);
 
   try {
-    const tokenResponse = await fetch("/api/auth/token", {
-      cache: "no-store",
-    });
-    const tokenBody = (await tokenResponse
-      .json()
-      .catch(() => null)) as { token?: string } | null;
-
-    if (!tokenResponse.ok || !tokenBody?.token) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content:
-            "Please sign in to use the AI health assistant, then try again.",
-        },
-      ]);
-      return;
-    }
-
     const response = await fetch(`${API_URL}/api/ai/suggestions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${tokenBody.token}`,
       },
       body: JSON.stringify({ query: userMessage }),
     });
