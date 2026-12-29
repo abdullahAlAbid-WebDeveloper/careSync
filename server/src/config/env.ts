@@ -11,10 +11,11 @@ const portSchema = z.preprocess(
     return value;
   },
   z
-    .number({ error: "PORT is required and must be a number" })
+    .number({ error: "PORT must be a number" })
     .int("PORT must be an integer")
     .min(1, "PORT must be at least 1")
-    .max(65535, "PORT must be at most 65535"),
+    .max(65535, "PORT must be at most 65535")
+    .default(8000),
 );
 
 const requiredUrl = (name: string) =>
@@ -61,8 +62,7 @@ if (!parsedEnv.success) {
   const details = parsedEnv.error.issues
     .map((issue) => `- ${issue.path.join(".") || "env"}: ${issue.message}`)
     .join("\n");
-  console.error(`Invalid environment configuration:\n${details}`);
-  process.exit(1);
+  throw new Error(`Invalid environment configuration:\n${details}`);
 }
 
 export const env = parsedEnv.data;

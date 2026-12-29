@@ -13,17 +13,45 @@ const app = express();
 app.disable("x-powered-by");
 
 app.use(helmet());
-app.use(
-  cors({
-    origin: env.CLIENT_URL,
-    credentials: true,
-  }),
-);
+const allowedOrigins = ["http://localhost:3000", env.CLIENT_URL];
+
+// SSLCommerz POSTs payment callbacks from its own gateway origins. Those
+// server-to-server callbacks do not use the client origin, so they must not be
+// rejected by the client CORS policy.
+const PAYMENT_CALLBACK_PATH =
+  /^\/api\/payments\/(?:success|fail|cancel|ipn)\/?$/;
+
+const paymentCallbackCors = cors({
+  origin: [
+    "https://sandbox.sslcommerz.com",
+    "https://securepay.sslcommerz.com",
+  ],
+  methods: ["POST", "OPTIONS"],
+  credentials: false,
+});
+
+const clientCors = cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error("Not allowed by CORS"));
+    }
+  },
+  credentials: true,
+});
+
+app.use((req, res, next) => {
+  if (PAYMENT_CALLBACK_PATH.test(req.path)) {
+    paymentCallbackCors(req, res, next);
+    return;
+  }
+  clientCors(req, res, next);
+});
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(requestLogger);
 app.use(apiRateLimiter);
-
 app.get("/", (_req, res) => {
   res.status(200).send(`<!DOCTYPE html>
 <html lang="en">
