@@ -7,7 +7,6 @@ if (!rawApiUrl) {
 }
 
 export const API_URL = rawApiUrl.replace(/\/$/, "");
-console.log(API_URL);
 
 export interface ApiEnvelope<T> {
   success: boolean;
