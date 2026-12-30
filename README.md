@@ -8,8 +8,12 @@ This is a graded assignment (Assignment-10) for a role-based telehealth and spec
 
 ## Live URL
 
-- **Client (Vercel):** https://caresync-client.vercel.app
+- **Client (Vercel):** https://caresync-client-one.vercel.app
 - **API (Vercel serverless):** https://caresync-server-blond.vercel.app
+
+> Use `caresync-client-one.vercel.app` for login, registration and all app
+> routes. The older `caresync-client.vercel.app` domain points to a stale
+> pre-auth deployment and is not connected to this project.
 
 ## Test Logins (3 working accounts)
 
@@ -75,7 +79,7 @@ Better Auth-compatible credential account for email/password sign-in).
 ### Key Endpoints
 
 Authentication routes are served by Better Auth on the **client** origin
-(`https://caresync-client.vercel.app` in production):
+(`https://caresync-client-one.vercel.app` in production):
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
