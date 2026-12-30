@@ -11,7 +11,8 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit -p tsconfig.test.json"
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "seed": "tsx scripts/seed.ts"
   },
   "engines": {
     "node": ">=20"
