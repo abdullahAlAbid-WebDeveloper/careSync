@@ -5,6 +5,7 @@ import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt } from "better-auth/plugins";
 import { nextCookies } from "better-auth/next-js";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 
 // Better Auth's generic return type varies with configuration, so the
 // lazily-initialized instance is typed as `any`. All access is via getAuth().
@@ -110,6 +111,30 @@ export async function getAuth() {
               },
             },
           },
+        },
+        hooks: {
+          before: createAuthMiddleware(async (ctx) => {
+            if (ctx.path !== "/sign-up/email") {
+              return;
+            }
+
+            const body = ctx.body as { password?: unknown } | undefined;
+            const password = body?.password;
+
+            // Server-side mirror of the client password policy: at least 6
+            // characters with one uppercase and one lowercase letter.
+            if (
+              typeof password !== "string" ||
+              password.length < 6 ||
+              !/[a-z]/.test(password) ||
+              !/[A-Z]/.test(password)
+            ) {
+              throw new APIError("BAD_REQUEST", {
+                message:
+                  "Password must be at least 6 characters and include at least one uppercase and one lowercase letter.",
+              });
+            }
+          }),
         },
         plugins: [
           jwt({

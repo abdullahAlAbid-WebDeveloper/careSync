@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -66,8 +67,16 @@ export function TestimonialSlider() {
             aria-hidden="true"
           />
 
-          <div aria-live="polite">
-            <div className="flex items-center gap-1" aria-label={`${testimonial.rating} out of 5 stars`}>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={currentIndex}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.25, ease: "easeOut" }}
+              aria-live="polite"
+            >
+              <div className="flex items-center gap-1" aria-label={`${testimonial.rating} out of 5 stars`}>
               {Array.from({ length: 5 }).map((_, starIndex) => (
                 <Star
                   key={starIndex}
@@ -91,7 +100,8 @@ export function TestimonialSlider() {
               </p>
               <p className="text-sm text-slate-500">{testimonial.detail}</p>
             </div>
-          </div>
+            </motion.div>
+          </AnimatePresence>
 
           <div className="mt-8 flex items-center justify-between">
             <div className="flex gap-2">
