@@ -119,8 +119,9 @@ async function seed() {
   console.log(`Seeded admin: ${ADMIN_EMAIL}`);
 
   // 3. Doctor + approved doctor profile
+  // Use a realistic Bangladeshi doctor name (NOT "Dr. Test Doctor" which seeds junk data)
   const doctorUser = await upsertTestUser(db, {
-    name: "Dr. Test Doctor",
+    name: "Dr. Mohammad Al Amin",
     email: DOCTOR_EMAIL,
     password: DOCTOR_PASSWORD,
     role: "doctor",
