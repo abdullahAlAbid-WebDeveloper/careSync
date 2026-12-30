@@ -103,17 +103,29 @@ function shortId(value: string): string {
   return `#${value.slice(-8).toUpperCase()}`;
 }
 
+const PAYMENTS_PAGE_LIMIT = 50;
+
 async function fetchPayments(): Promise<PaymentsData> {
-  const data = await apiFetch<PaymentsResponse | undefined>(
-    `${API_ROUTES.patient.base}${API_ROUTES.patient.payments}?skip=0&limit=100`,
-  );
+  const payments: PatientPayment[] = [];
+  let skip = 0;
+  let total = 0;
 
-  const payments = data?.payments ?? [];
+  for (;;) {
+    const data = await apiFetch<PaymentsResponse | undefined>(
+      `${API_ROUTES.patient.base}${API_ROUTES.patient.payments}?skip=${skip}&limit=${PAYMENTS_PAGE_LIMIT}`,
+    );
 
-  return {
-    payments,
-    total: data?.pagination?.total ?? payments.length,
-  };
+    const pagePayments = data?.payments ?? [];
+    payments.push(...pagePayments);
+    total = data?.pagination?.total ?? payments.length;
+    skip += pagePayments.length;
+
+    if (pagePayments.length === 0 || skip >= total) {
+      break;
+    }
+  }
+
+  return { payments, total };
 }
 
 function LoadingState() {
