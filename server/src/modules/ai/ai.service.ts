@@ -42,7 +42,11 @@ function formatDoctors(doctors: DoctorSuggestion[]): string {
 
   const list = doctors
     .slice(0, 3)
-    .map((doc, i) => `${i + 1}. Dr. ${doc.name} - ${doc.specialty}`)
+    .map((doc, i) => {
+      const name = doc.name.trim();
+      const displayName = /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
+      return `${i + 1}. ${displayName} - ${doc.specialty}`;
+    })
     .join("\n");
 
   return `Here are some approved doctors who may help:\n${list}\n\nPlease consult with a doctor for personalized advice.`;

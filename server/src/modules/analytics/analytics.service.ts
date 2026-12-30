@@ -9,6 +9,7 @@ import {
   type DoctorProfileDocument,
 } from "../doctors/doctor.model.js";
 import { PaymentModel } from "../payments/payment.model.js";
+import { ReviewModel } from "../reviews/review.model.js";
 
 type DoctorProfileRecord = DoctorProfileDocument & { _id: Types.ObjectId };
 
@@ -42,6 +43,7 @@ interface AnalyticsSummaryAggregation {
   refundedAmount: number;
   prescriptionCount: number;
   completedDurationMinutes: number;
+  averageRating: number;
 }
 
 interface AnalyticsAggregationResult {
@@ -60,6 +62,7 @@ const EMPTY_SUMMARY: AnalyticsSummaryAggregation = {
   refundedAmount: 0,
   prescriptionCount: 0,
   completedDurationMinutes: 0,
+  averageRating: 0,
 };
 
 async function getDoctorProfile(userId: string): Promise<DoctorProfileRecord> {
@@ -117,9 +120,22 @@ export async function getDoctorAnalytics(
       },
     },
     {
+      $lookup: {
+        from: ReviewModel.collection.name,
+        localField: "_id",
+        foreignField: "appointmentId",
+        as: "reviews",
+      },
+    },
+    {
       $addFields: {
         paidAmount: sumPayments("Paid"),
         refundAmount: sumPayments("Refunded"),
+        // Each appointment has at most one review (unique appointmentId), and
+        // each appointment already aggregates its payments, so neither lookup
+        // can multiply the appointment rows and double count revenue.
+        reviewRating: { $arrayElemAt: ["$reviews.rating", 0] },
+        profileRating: { $literal: profile.rating ?? 0 },
       },
     },
     {
@@ -153,6 +169,33 @@ export async function getDoctorAnalytics(
                     0,
                   ],
                 },
+              },
+              reviewAverage: { $avg: "$reviewRating" },
+              reviewCount: {
+                $sum: { $cond: [{ $isNumber: "$reviewRating" }, 1, 0] },
+              },
+              profileRating: { $first: "$profileRating" },
+            },
+          },
+          {
+            $project: {
+              _id: 0,
+              totalAppointments: 1,
+              pending: 1,
+              confirmed: 1,
+              inProgress: 1,
+              completed: 1,
+              cancelled: 1,
+              paymentCollection: 1,
+              refundedAmount: 1,
+              prescriptionCount: 1,
+              completedDurationMinutes: 1,
+              averageRating: {
+                $cond: [
+                  { $gt: ["$reviewCount", 0] },
+                  { $round: ["$reviewAverage", 2] },
+                  { $round: ["$profileRating", 2] },
+                ],
               },
             },
           },
@@ -208,7 +251,7 @@ export async function getDoctorAnalytics(
       summary.completed > 0
         ? roundOne(summary.completedDurationMinutes / summary.completed)
         : 0,
-    averageRating: Math.round((profile.rating ?? 0) * 100) / 100,
+    averageRating: Math.round((summary.averageRating ?? 0) * 100) / 100,
     paymentCollection: summary.paymentCollection,
     refundedAmount: summary.refundedAmount,
   };
