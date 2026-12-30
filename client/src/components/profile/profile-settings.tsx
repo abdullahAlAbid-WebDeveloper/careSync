@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import ProfileForm from "@/components/profile/profile-form";
@@ -45,7 +44,6 @@ function getInitials(name: string): string {
 }
 
 export default function ProfileSettings() {
-  const router = useRouter();
   const { data: session, isPending, refetch } = useSession();
   const user = session?.user;
   const userId = user?.id;
@@ -72,12 +70,6 @@ export default function ProfileSettings() {
     profile.image ?? null,
     handleAvatarUpdated,
   );
-
-  useEffect(() => {
-    if (!isPending && !userId) {
-      router.replace("/login");
-    }
-  }, [isPending, userId, router]);
 
   useEffect(() => {
     if (isPending || !userId) return;
@@ -174,14 +166,6 @@ export default function ProfileSettings() {
     );
   }
 
-  if (!user) {
-    return (
-      <div className="py-10 text-center text-sm text-slate-500">
-        Redirecting to login...
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div>
@@ -244,19 +228,19 @@ export default function ProfileSettings() {
               {avatarUpload.imageUrl ? (
                 <img
                   src={avatarUpload.imageUrl}
-                  alt={`${profile.name || user.name || "User"} avatar`}
+                  alt={`${profile.name || user?.name || "User"} avatar`}
                   className="h-full w-full object-cover"
                 />
               ) : (
-                getInitials(profile.name || user.name || "User")
+                getInitials(profile.name || user?.name || "User")
               )}
             </div>
             <div className="min-w-0">
               <p className="truncate font-medium text-slate-900">
-                {profile.name || user.name || "User"}
+                {profile.name || user?.name || "User"}
               </p>
               <span className="mt-1 inline-block rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700">
-                {getRoleLabel(user.role)}
+                {getRoleLabel(user?.role)}
               </span>
             </div>
           </div>
@@ -294,7 +278,7 @@ export default function ProfileSettings() {
             <div>
               <dt className="text-slate-400">Email</dt>
               <dd className="mt-1 break-all text-slate-700">
-                {profile.email || user.email || "Not provided"}
+                {profile.email || user?.email || "Not provided"}
               </dd>
             </div>
             <div>
@@ -305,7 +289,7 @@ export default function ProfileSettings() {
             </div>
             <div>
               <dt className="text-slate-400">Role</dt>
-              <dd className="mt-1 text-slate-700">{getRoleLabel(user.role)}</dd>
+              <dd className="mt-1 text-slate-700">{getRoleLabel(user?.role)}</dd>
             </div>
             <div className="sm:col-span-2">
               <dt className="text-slate-400">Bio</dt>

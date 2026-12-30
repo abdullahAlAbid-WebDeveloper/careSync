@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
 import {
   AdminSidebar,
@@ -10,13 +8,7 @@ import {
   PatientSidebar,
 } from "@/components/dashboard/sidebar";
 
-const ROLE_HOME = {
-  patient: "/dashboard/patient",
-  doctor: "/dashboard/doctor",
-  admin: "/dashboard/admin",
-} as const;
-
-type AppRole = keyof typeof ROLE_HOME;
+type AppRole = "patient" | "doctor" | "admin";
 
 function isAppRole(role: string | undefined): role is AppRole {
   return role === "patient" || role === "doctor" || role === "admin";
@@ -33,52 +25,9 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const { data: session, isPending } = useSession();
+  const { data: session } = useSession();
   const user = session?.user;
-  const role: AppRole | null = user
-    ? isAppRole(user.role)
-      ? user.role
-      : "patient"
-    : null;
-
-  useEffect(() => {
-    if (isPending) return;
-
-    if (!user) {
-      router.replace("/login");
-      return;
-    }
-
-    if (!role) return;
-
-    const home = ROLE_HOME[role];
-    const isAllowed = pathname === home || pathname.startsWith(`${home}/`);
-
-    if (!isAllowed) {
-      router.replace(home);
-    }
-  }, [isPending, user, role, pathname, router]);
-
-  if (isPending || !user || !role) {
-    return (
-      <div className="flex h-screen items-center justify-center text-sm text-slate-500">
-        Loading dashboard...
-      </div>
-    );
-  }
-
-  const home = ROLE_HOME[role];
-  const isAllowed = pathname === home || pathname.startsWith(`${home}/`);
-
-  if (!isAllowed) {
-    return (
-      <div className="flex h-screen items-center justify-center text-sm text-slate-500">
-        Redirecting to your dashboard...
-      </div>
-    );
-  }
+  const role: AppRole = isAppRole(user?.role) ? user.role : "patient";
 
   const sidebar = renderSidebar(role);
 

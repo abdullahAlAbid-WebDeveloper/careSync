@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -60,7 +59,6 @@ function toFormState(profile: DoctorProfile): DoctorFormState {
 }
 
 export default function DoctorDashboard() {
-  const router = useRouter();
   const { data: session, isPending } = useSession();
   const user = session?.user;
 
@@ -75,21 +73,6 @@ export default function DoctorDashboard() {
 
   useEffect(() => {
     if (isPending) return;
-
-    if (!user) {
-      router.replace("/login");
-      return;
-    }
-
-    if (user.role !== "doctor") {
-      router.replace(
-        user.role === "admin" ? "/dashboard/admin" : "/dashboard/patient",
-      );
-    }
-  }, [isPending, user, router]);
-
-  useEffect(() => {
-    if (isPending || !user || user.role !== "doctor") return;
 
     let cancelled = false;
 
@@ -135,7 +118,7 @@ export default function DoctorDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [isPending, user, reloadKey]);
+  }, [isPending, reloadKey]);
 
   async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -207,14 +190,6 @@ export default function DoctorDashboard() {
     );
   }
 
-  if (!user || user.role !== "doctor") {
-    return (
-      <div className="flex h-64 items-center justify-center text-sm text-slate-500">
-        Redirecting to your dashboard...
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div className="pt-6">
@@ -261,7 +236,7 @@ export default function DoctorDashboard() {
         Doctor Dashboard
       </h2>
       <p className="mb-6 text-slate-500">
-        Welcome, {user.name}.
+        Welcome, {user?.name ?? "Doctor"}.
       </p>
 
       {/* Patient Queue */}
