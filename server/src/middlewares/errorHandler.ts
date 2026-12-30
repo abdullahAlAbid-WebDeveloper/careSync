@@ -1,14 +1,12 @@
 import type { ErrorRequestHandler } from "express";
 import mongoose from "mongoose";
 import { ZodError } from "zod";
-import { env } from "../config/env.js";
 import { AppError } from "../utils/AppError.js";
 
 type ErrorResponseBody = {
   success: false;
   message: string;
   errors?: unknown;
-  stack?: string;
 };
 
 type DuplicateKeyError = {
@@ -123,9 +121,6 @@ export const errorHandler: ErrorRequestHandler = (
     body.errors = errors;
   }
 
-  if (env.NODE_ENV !== "production" && error instanceof Error && error.stack) {
-    body.stack = error.stack;
-  }
-
+  // Never include stack traces in API responses, regardless of environment.
   res.status(statusCode).json(body);
 };
