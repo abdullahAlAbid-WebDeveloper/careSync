@@ -15,12 +15,12 @@ This is a graded assignment (Assignment-10) for a role-based telehealth and spec
 
 | Role | Email | Password |
 |------|-------|----------|
-| Admin | `admin@admin.com` | `Admin@admin.com` |
-| Doctor | `doctor1.my8n54pc@caresync.test` | `Doctor@123` |
-| Patient | `patient1.my8n54pc@caresync.test` | `Patient@123` |
+| Admin | `admin@caresync.bd` | `Admin@123!` |
+| Doctor | `doctor@caresync.bd` | `Doctor@123!` |
+| Patient | `patient@caresync.bd` | `Patient@123!` |
 
-Additional doctors: `doctor2..7.my8n54pc@caresync.test` / `Doctor@123`
-Additional patients: `patient2..10.my8n54pc@caresync.test` / `Patient@123`
+These accounts are created by `npm run seed` in `server/` (including a
+Better Auth-compatible credential account for email/password sign-in).
 
 ## Features
 
@@ -74,26 +74,58 @@ Additional patients: `patient2..10.my8n54pc@caresync.test` / `Patient@123`
 
 ### Key Endpoints
 
+Authentication routes are served by Better Auth on the **client** origin
+(`https://caresync-client.vercel.app` in production):
+
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| POST | `/api/auth/signup` | Register user | Public |
-| POST | `/api/auth/signin` | Login user | Public |
+| POST | `/api/auth/sign-up/email` | Register user (patient/doctor only) | Public |
+| POST | `/api/auth/sign-in/email` | Email/password login | Public |
+| GET | `/api/auth/get-session` | Current session/user | Public |
+| POST | `/api/auth/sign-in/social` | Google OAuth login | Public |
+
+API routes on the Express server:
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
 | GET | `/api/doctors` | Search doctors with filters | Public |
-| GET | `/api/doctors/:id` | Get doctor details | Public |
-| GET | `/api/doctors/:id/slots` | Public slot browsing | Public |
-| POST | `/api/slots` | Create slot (doctor) | JWT + doctor |
-| GET | `/api/slots/me` | List own slots (doctor) | JWT + doctor |
+| GET | `/api/doctors/:doctorId` | Get doctor details | Public |
+| GET | `/api/doctors/:doctorId/slots` | Public slot browsing | Public |
+| GET | `/api/doctors/:doctorId/reviews` | Public doctor reviews | Public |
+| POST | `/api/slots` | Create slot | JWT + doctor |
+| GET | `/api/slots/me` | List own slots | JWT + doctor |
+| PATCH | `/api/slots/:id` | Update own slot | JWT + doctor |
+| DELETE | `/api/slots/:id` | Delete own slot | JWT + doctor |
 | POST | `/api/appointments` | Book appointment | JWT + patient |
 | GET | `/api/appointments/me` | My appointments | JWT + patient |
+| GET | `/api/doctors/me/queue` | Doctor patient queue | JWT + doctor |
+| PATCH | `/api/doctors/me/queue/:id` | Update queue status/notes | JWT + doctor |
+| POST | `/api/payments/initiate` | Start SSLCommerz payment | JWT + patient |
+| POST | `/api/payments/success` | SSLCommerz success callback | Public (verified) |
+| POST | `/api/payments/fail` | SSLCommerz failure callback | Public (verified) |
+| POST | `/api/payments/cancel` | SSLCommerz cancel callback | Public (verified) |
+| POST | `/api/payments/ipn` | SSLCommerz IPN callback | Public (verified) |
+| GET | `/api/patients/appointments` | Patient appointments | JWT + patient |
+| GET | `/api/patients/payments` | Payment history | JWT + patient |
+| GET | `/api/patients/payments/:paymentId/receipt` | Receipt download | JWT + patient |
+| GET | `/api/patients/saved-doctors` | Saved specialists | JWT + patient |
+| GET/PATCH | `/api/me` | Current user profile | JWT |
+| GET | `/api/admin/doctors/applications` | Doctor verification queue | JWT + admin |
+| PATCH | `/api/admin/doctors/:id/approve` | Approve doctor | JWT + admin |
+| PATCH | `/api/admin/doctors/:id/reject` | Reject doctor | JWT + admin |
+| GET | `/api/admin/users` | List users | JWT + admin |
+| PATCH | `/api/admin/users/:id/role` | Change user role | JWT + admin |
+| PATCH | `/api/admin/users/:id/suspend` | Suspend user | JWT + admin |
+| PATCH | `/api/admin/users/:id/reactivate` | Reactivate user | JWT + admin |
 | GET | `/api/admin/bookings` | All bookings | JWT + admin |
 | GET | `/api/admin/transactions` | All transactions | JWT + admin |
 | GET | `/api/admin/revenue` | Revenue report (paid only) | JWT + admin |
 | GET | `/api/admin/top-specialty` | Top specialties report | JWT + admin |
-| POST | `/api/admin/users` | Manage users | JWT + admin |
+| GET | `/api/departments` | Department list | Public |
 | POST | `/api/ai/suggestions` | AI assistant suggestions | Public (rate limited) |
 | POST | `/api/support-tickets` | Submit support ticket | Public (optional auth) |
 | GET | `/api/analytics/doctor` | Doctor analytics (aggregation) | JWT + doctor |
-| GET | `/api/health` | Health check | Public |
+| GET | `/health` | Health check | Public |
 
 ## Getting Started
 
@@ -107,7 +139,7 @@ Additional patients: `patient2..10.my8n54pc@caresync.test` / `Patient@123`
 
 ### Installation
 
-1. **Install dependencies** (both `client/` and `server/`):
+1. **Install dependencies** (run in both `client/` and `server/`):
    ```bash
    npm install
    ```
